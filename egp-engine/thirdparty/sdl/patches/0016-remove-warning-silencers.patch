@@ -1,0 +1,518 @@
+diff --git a/thirdparty/sdl/SDL.c b/thirdparty/sdl/SDL.c
+index 1cf7c8e75..cfbd81624 100644
+--- a/thirdparty/sdl/SDL.c
++++ b/thirdparty/sdl/SDL.c
+@@ -85,6 +85,20 @@ SDL_COMPILE_TIME_ASSERT(SDL_BUILD_MICRO_VERSION,
+                         SDL_MICRO_VERSION == SDL_BUILD_MICRO_VERSION);
+ #endif
+ 
++/* EGP: SDL_begin_code.h no longer pushes pack(8) on 64-bit MSVC, where 8 is the default. These
++   public layouts, with pointers and 64-bit members after 32-bit ones, are the ones that packing
++   would change; they must stay as they were on every 64-bit target. */
++#if defined(_WIN64) || defined(__x86_64__)
++SDL_COMPILE_TIME_ASSERT(egp_layout_palette_size, sizeof(SDL_Palette) == 24);
++SDL_COMPILE_TIME_ASSERT(egp_layout_palette_colors, offsetof(SDL_Palette, colors) == 8);
++SDL_COMPILE_TIME_ASSERT(egp_layout_palette_version, offsetof(SDL_Palette, version) == 16);
++SDL_COMPILE_TIME_ASSERT(egp_layout_common_event_size, sizeof(SDL_CommonEvent) == 16);
++SDL_COMPILE_TIME_ASSERT(egp_layout_common_event_timestamp, offsetof(SDL_CommonEvent, timestamp) == 8);
++SDL_COMPILE_TIME_ASSERT(egp_layout_event_size, sizeof(SDL_Event) == 128);
++SDL_COMPILE_TIME_ASSERT(egp_layout_locale_size, sizeof(SDL_Locale) == 16);
++SDL_COMPILE_TIME_ASSERT(egp_layout_guid_size, sizeof(SDL_GUID) == 16);
++#endif
++
+ // Limited by its encoding in SDL_VERSIONNUM
+ SDL_COMPILE_TIME_ASSERT(SDL_MAJOR_VERSION_min, SDL_MAJOR_VERSION >= 0);
+ SDL_COMPILE_TIME_ASSERT(SDL_MAJOR_VERSION_max, SDL_MAJOR_VERSION <= 10);
+diff --git a/thirdparty/sdl/SDL_internal.h b/thirdparty/sdl/SDL_internal.h
+index a7d46db8d..3680ec3e0 100644
+--- a/thirdparty/sdl/SDL_internal.h
++++ b/thirdparty/sdl/SDL_internal.h
+@@ -44,13 +44,8 @@
+ #define HAVE_GCC_DIAGNOSTIC_PRAGMA 1
+ #endif
+ 
+-#ifdef _MSC_VER // We use constant comparison for generated code
+-#pragma warning(disable : 6326)
+-#endif
+-
+-#ifdef _MSC_VER // SDL_MAX_SMALL_ALLOC_STACKSIZE is smaller than _ALLOCA_S_THRESHOLD and should be generally safe
+-#pragma warning(disable : 6255)
+-#endif
++// EGP: no warnings disabled here. C6326 and C6255 come from MSVC's /analyze, which no EGP build
++// runs; any that a later /analyze run shows get fixed in the code.
+ #define SDL_MAX_SMALL_ALLOC_STACKSIZE          128
+ #define SDL_small_alloc(type, count, pisstack) ((*(pisstack) = ((sizeof(type) * (count)) < SDL_MAX_SMALL_ALLOC_STACKSIZE)), (*(pisstack) ? SDL_stack_alloc(type, count) : (type *)SDL_malloc(sizeof(type) * (count))))
+ #define SDL_small_free(ptr, isstack) \
+diff --git a/thirdparty/sdl/SDL_log.c b/thirdparty/sdl/SDL_log.c
+index 3c6dbc1c8..c72ba39a6 100644
+--- a/thirdparty/sdl/SDL_log.c
++++ b/thirdparty/sdl/SDL_log.c
+@@ -70,11 +70,6 @@ static SDL_LogPriority SDL_log_default_priority SDL_GUARDED_BY(SDL_log_lock);
+ static SDL_LogOutputFunction SDL_log_function SDL_GUARDED_BY(SDL_log_function_lock) = SDL_LogOutput;
+ static void *SDL_log_userdata SDL_GUARDED_BY(SDL_log_function_lock) = NULL;
+ 
+-#ifdef HAVE_GCC_DIAGNOSTIC_PRAGMA
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wunused-variable"
+-#endif
+-
+ // If this list changes, update the documentation for SDL_HINT_LOGGING
+ static const char * const SDL_priority_names[] = {
+     NULL,
+@@ -106,10 +101,6 @@ static const char * const SDL_category_names[] = {
+ };
+ SDL_COMPILE_TIME_ASSERT(category_names, SDL_arraysize(SDL_category_names) == SDL_LOG_CATEGORY_RESERVED2);
+ 
+-#ifdef HAVE_GCC_DIAGNOSTIC_PRAGMA
+-#pragma GCC diagnostic pop
+-#endif
+-
+ #ifdef SDL_PLATFORM_ANDROID
+ static int SDL_android_priority[] = {
+     ANDROID_LOG_UNKNOWN,
+diff --git a/thirdparty/sdl/hidapi/windows/hid.c b/thirdparty/sdl/hidapi/windows/hid.c
+index 7e02c635a..e228eebf9 100644
+--- a/thirdparty/sdl/hidapi/windows/hid.c
++++ b/thirdparty/sdl/hidapi/windows/hid.c
+@@ -20,11 +20,9 @@
+         https://github.com/libusb/hidapi .
+ ********************************************************/
+ 
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-/* Do not warn about wcsncpy usage.
+-   https://docs.microsoft.com/cpp/c-runtime-library/security-features-in-the-crt */
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
++/* EGP: _CRT_SECURE_NO_WARNINGS is not defined. EGP builds this file only through SDL_hidapi.c, where
++   SDL_hidapi_windows.h maps wcsncpy, _wcsdup and swprintf to SDL's own functions, so no CRT call is left
++   for MSVC's C4996 to flag. */
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -129,11 +127,6 @@ static void free_library_handles(void)
+ 	cfgmgr32_lib_handle = NULL;
+ }
+ 
+-#if defined(__GNUC__) && __GNUC__ >= 8
+-# pragma GCC diagnostic push
+-# pragma GCC diagnostic ignored "-Wcast-function-type"
+-#endif
+-
+ static int lookup_functions(void)
+ {
+ 	hid_lib_handle = LoadLibraryW(L"hid.dll");
+@@ -146,7 +139,9 @@ static int lookup_functions(void)
+ 		goto err;
+ 	}
+ 
+-#define RESOLVE(lib_handle, x) x = (x##_)GetProcAddress(lib_handle, #x); if (!x) goto err;
++/* EGP: through void (*)(void), the function type that matches any other, so the cast from FARPROC is not a
++   -Wcast-function-type case for GCC; MSVC accepts it as before. */
++#define RESOLVE(lib_handle, x) x = (x##_)(void (*)(void))GetProcAddress(lib_handle, #x); if (!x) goto err;
+ 
+ 	RESOLVE(hid_lib_handle, HidD_GetHidGuid);
+ 	RESOLVE(hid_lib_handle, HidD_GetAttributes);
+@@ -179,10 +174,6 @@ err:
+ 	return -1;
+ }
+ 
+-#if defined(__GNUC__) && __GNUC__ >= 8
+-# pragma GCC diagnostic pop
+-#endif
+-
+ #endif /* HIDAPI_USE_DDK */
+ 
+ struct hid_device_ {
+@@ -334,14 +325,8 @@ static void register_winapi_error_to_buffer(wchar_t **error_buffer, const WCHAR
+ #endif
+ }
+ 
+-#if defined(__GNUC__) && (__GNUC__ + (__GNUC_MINOR__ >= 6) > 4)
+-# pragma GCC diagnostic push
+-# pragma GCC diagnostic ignored "-Warray-bounds"
+-#endif
+-/* A bug in GCC/mingw gives:
+- * error: array subscript 0 is outside array bounds of 'wchar_t *[0]' {aka 'short unsigned int *[]'} [-Werror=array-bounds]
+- * |         free(*error_buffer);
+- * Which doesn't make sense in this context. */
++/* EGP: upstream silenced a GCC/MinGW -Warray-bounds report on free(*error_buffer) here. EGP builds this
++ * Windows-only file with MSVC alone; a GCC report would be looked at, not hidden. */
+ 
+ static void register_string_error_to_buffer(wchar_t **error_buffer, const WCHAR *string_error)
+ {
+@@ -364,10 +349,6 @@ static void register_string_error_to_buffer(wchar_t **error_buffer, const WCHAR
+ #endif /* HIDAPI_USING_SDL_RUNTIME */
+ }
+ 
+-#if defined(__GNUC__) && (__GNUC__ + (__GNUC_MINOR__ >= 6) > 4)
+-# pragma GCC diagnostic pop
+-#endif
+-
+ static void register_winapi_error(hid_device *dev, const WCHAR *op)
+ {
+ 	register_winapi_error_to_buffer(&dev->last_error_str, op);
+@@ -1528,14 +1509,10 @@ int HID_API_EXPORT HID_API_CALL hid_get_input_report(hid_device *dev, unsigned c
+ 	return hid_get_report(dev, IOCTL_HID_GET_INPUT_REPORT, data, length);
+ }
+ 
+-#if defined(__GNUC__) && __GNUC__ >= 8
+-# pragma GCC diagnostic push
+-# pragma GCC diagnostic ignored "-Wcast-function-type"
+-#endif
+ void HID_API_EXPORT HID_API_CALL hid_close(hid_device *dev)
+ {
+ 	typedef BOOL (WINAPI *CancelIoEx_t)(HANDLE hFile, LPOVERLAPPED lpOverlapped);
+-	CancelIoEx_t CancelIoExFunc = (CancelIoEx_t)GetProcAddress(GetModuleHandle(TEXT("kernel32.dll")), "CancelIoEx");
++	CancelIoEx_t CancelIoExFunc = (CancelIoEx_t)(void (*)(void))GetProcAddress(GetModuleHandle(TEXT("kernel32.dll")), "CancelIoEx");
+ 
+ 	if (!dev)
+ 		return;
+@@ -1552,9 +1529,6 @@ void HID_API_EXPORT HID_API_CALL hid_close(hid_device *dev)
+ 	}
+ 	free_hid_device(dev);
+ }
+-#if defined(__GNUC__) && __GNUC__ >= 8
+-# pragma GCC diagnostic pop
+-#endif
+ 
+ int HID_API_EXPORT_CALL HID_API_CALL hid_get_manufacturer_string(hid_device *dev, wchar_t *string, size_t maxlen)
+ {
+diff --git a/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h b/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h
+index 0bfe72b23..032426faa 100644
+--- a/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h
++++ b/thirdparty/sdl/hidapi/windows/hidapi_descriptor_reconstruct.h
+@@ -21,21 +21,10 @@
+ #ifndef HIDAPI_DESCRIPTOR_RECONSTRUCT_H__
+ #define HIDAPI_DESCRIPTOR_RECONSTRUCT_H__
+ 
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-/* Do not warn about wcsncpy usage.
+-   https://docs.microsoft.com/cpp/c-runtime-library/security-features-in-the-crt */
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
++/* EGP: _CRT_SECURE_NO_WARNINGS is not defined; see hid.c. This header makes no CRT call itself. */
+ 
+ #include "hidapi_winapi.h"
+ 
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable: 4200)
+-#pragma warning(disable: 4201)
+-#pragma warning(disable: 4214)
+-#endif
+-
+ #include <windows.h>
+ 
+ #include "hidapi_hidsdi.h"
+@@ -224,31 +213,12 @@ typedef struct hidp_preparsed_data_ {
+ 	USHORT FirstByteOfLinkCollectionArray;
+ 	USHORT NumberLinkCollectionNodes;
+ 
+-#ifndef _MSC_VER
+-	// MINGW fails with: Flexible array member in union not supported
+-	// Solution: https://gcc.gnu.org/onlinedocs/gcc/Zero-Length.html
+-	union {
+-#ifdef HAVE_GCC_DIAGNOSTIC_PRAGMA
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wpedantic"
+-#endif
+-		hid_pp_cap caps[0];
+-		hid_pp_link_collection_node LinkCollectionArray[0];
+-#ifdef HAVE_GCC_DIAGNOSTIC_PRAGMA
+-#pragma GCC diagnostic pop
+-#endif
+-	};
+-#else
+-	union {
+-		hid_pp_cap caps[];
+-		hid_pp_link_collection_node LinkCollectionArray[];
+-	};
+-#endif
++	// EGP: one standard C99 flexible array member instead of a union of two (MSVC C4200, GCC
++	// -Wpedantic). It starts at the same offset. The link collection nodes, which upstream named
++	// LinkCollectionArray, are reached through FirstByteOfLinkCollectionArray as before
++	// (hidapi_descriptor_reconstruct.c), so no code used that name.
++	hid_pp_cap caps[];
+ 
+ } hidp_preparsed_data;
+ 
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif
+-
+ #endif
+diff --git a/thirdparty/sdl/include/SDL3/SDL_begin_code.h b/thirdparty/sdl/include/SDL3/SDL_begin_code.h
+index 4f3fe2d98..53a97866e 100644
+--- a/thirdparty/sdl/include/SDL3/SDL_begin_code.h
++++ b/thirdparty/sdl/include/SDL3/SDL_begin_code.h
+@@ -392,11 +392,13 @@
+    This is necessary if the header is included in code which has structure
+    packing set to an alternate value, say for loading structures from disk.
+    The packing is reset to the previous value in SDL_close_code.h
++
++   EGP: not on 64-bit MSVC, whose default packing is already 8, so the push and pop were no-ops
++   there. Leaving them out removes the C4103 that MSVC reported for a push in one header and its
++   pop in another, which upstream disabled here. Static asserts in SDL.c check that public struct
++   layouts are unchanged. SDL_close_code.h uses the same condition.
+  */
+-#if defined(_MSC_VER) || defined(__MWERKS__) || defined(__BORLANDC__)
+-#ifdef _MSC_VER
+-#pragma warning(disable: 4103)
+-#endif
++#if (defined(_MSC_VER) && !defined(_WIN64)) || defined(__MWERKS__) || defined(__BORLANDC__)
+ #ifdef __clang__
+ #pragma clang diagnostic ignored "-Wpragma-pack"
+ #endif
+diff --git a/thirdparty/sdl/include/SDL3/SDL_close_code.h b/thirdparty/sdl/include/SDL3/SDL_close_code.h
+index ad9daa6d4..e61c9ebc3 100644
+--- a/thirdparty/sdl/include/SDL3/SDL_close_code.h
++++ b/thirdparty/sdl/include/SDL3/SDL_close_code.h
+@@ -33,7 +33,8 @@
+ #undef SDL_begin_code_h
+ 
+ /* Reset structure packing at previous byte alignment */
+-#if defined(_MSC_VER) || defined(__MWERKS__) || defined(__BORLANDC__)
++/* EGP: the same condition as the push in SDL_begin_code.h, which 64-bit MSVC leaves out. */
++#if (defined(_MSC_VER) && !defined(_WIN64)) || defined(__MWERKS__) || defined(__BORLANDC__)
+ #ifdef __BORLANDC__
+ #pragma nopackwarning
+ #endif
+diff --git a/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
+index c93372a6c..434065777 100644
+--- a/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
+@@ -519,12 +519,6 @@ static HRESULT STDMETHODCALLTYPE IEventHandler_CGamepadVtbl_InvokeRemoved(__FIEv
+     return S_OK;
+ }
+ 
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable : 4028) // formal parameter 3 different from declaration, when using older buggy WGI headers
+-#pragma warning(disable : 4113) // X differs in parameter lists from Y, when using older buggy WGI headers
+-#endif
+-
+ static __FIEventHandler_1_Windows__CGaming__CInput__CGamepadVtbl gamepad_added_vtbl = {
+     IEventHandler_CGamepadVtbl_QueryInterface,
+     IEventHandler_CGamepadVtbl_AddRef,
+@@ -547,9 +541,6 @@ static GamepadDelegate gamepad_removed = {
+     { 1 }
+ };
+ 
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif
+ 
+ static void RAWINPUT_MarkWindowsGamingInputSlotUsed(WindowsGamingInputGamepadState *wgi_slot, RAWINPUT_DeviceContext *ctx)
+ {
+diff --git a/thirdparty/sdl/joystick/windows/SDL_windows_gaming_input.c b/thirdparty/sdl/joystick/windows/SDL_windows_gaming_input.c
+index f9076740a..156b8aa24 100644
+--- a/thirdparty/sdl/joystick/windows/SDL_windows_gaming_input.c
++++ b/thirdparty/sdl/joystick/windows/SDL_windows_gaming_input.c
+@@ -550,12 +550,6 @@ static HRESULT STDMETHODCALLTYPE IEventHandler_CRawGameControllerVtbl_InvokeRemo
+     return S_OK;
+ }
+ 
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable : 4028) // formal parameter 3 different from declaration, when using older buggy WGI headers
+-#pragma warning(disable : 4113) // formal parameter 3 different from declaration (a more specific warning added in VS 2022), when using older buggy WGI headers
+-#endif
+-
+ static __FIEventHandler_1_Windows__CGaming__CInput__CRawGameControllerVtbl controller_added_vtbl = {
+     IEventHandler_CRawGameControllerVtbl_QueryInterface,
+     IEventHandler_CRawGameControllerVtbl_AddRef,
+@@ -578,9 +572,6 @@ static RawGameControllerDelegate controller_removed = {
+     { 1 }
+ };
+ 
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif
+ 
+ static bool WGI_JoystickInit(void)
+ {
+diff --git a/thirdparty/sdl/libm/e_log.c b/thirdparty/sdl/libm/e_log.c
+index e6eaf3d59..0428e0808 100644
+--- a/thirdparty/sdl/libm/e_log.c
++++ b/thirdparty/sdl/libm/e_log.c
+@@ -10,10 +10,6 @@
+  * ====================================================
+  */
+ 
+-#if defined(_MSC_VER)           /* Handle Microsoft VC++ compiler specifics. */
+-/* C4723: potential divide by zero. */
+-#pragma warning ( disable : 4723 )
+-#endif
+ 
+ /* __ieee754_log(x)
+  * Return the logarithm of x
+@@ -81,7 +77,9 @@ Lg5 = 1.818357216161805012e-01,  /* 3FC74664 96CB03DE */
+ Lg6 = 1.531383769920937332e-01,  /* 3FC39A09 D078C69F */
+ Lg7 = 1.479819860511658591e-01;  /* 3FC2F112 DF3E5244 */
+ 
+-static const double zero   =  0.0;
++/* EGP: volatile, so log(+-0) and log(-x) divide by zero at run time, raising the same flags and
++   giving the same -inf and NaN, and MSVC has no constant division by zero to warn about (C4723). */
++static const volatile double zero   =  0.0;
+ 
+ double attribute_hidden __ieee754_log(double x)
+ {
+diff --git a/thirdparty/sdl/libm/e_log10.c b/thirdparty/sdl/libm/e_log10.c
+index b6e736bd5..d8afd0a30 100644
+--- a/thirdparty/sdl/libm/e_log10.c
++++ b/thirdparty/sdl/libm/e_log10.c
+@@ -10,11 +10,6 @@
+  * ====================================================
+  */
+ 
+-#if defined(_MSC_VER)           /* Handle Microsoft VC++ compiler specifics. */
+-/* C4723: potential divide by zero. */
+-#pragma warning ( disable : 4723 )
+-#endif
+-
+ /* __ieee754_log10(x)
+  * Return the base 10 logarithm of x
+  *
+@@ -57,7 +52,9 @@ ivln10     =  4.34294481903251816668e-01, /* 0x3FDBCB7B, 0x1526E50E */
+ log10_2hi  =  3.01029995663611771306e-01, /* 0x3FD34413, 0x509F6000 */
+ log10_2lo  =  3.69423907715893078616e-13; /* 0x3D59FEF3, 0x11F12B36 */
+ 
+-static const double zero = 0.0;
++/* EGP: volatile, so log10(+-0) and log10(-x) divide by zero at run time, raising the same flags and
++   giving the same -inf and NaN, and MSVC has no constant division by zero to warn about (C4723). */
++static const volatile double zero = 0.0;
+ 
+ double attribute_hidden __ieee754_log10(double x)
+ {
+diff --git a/thirdparty/sdl/libm/e_pow.c b/thirdparty/sdl/libm/e_pow.c
+index dc393e1f0..34d47dfbc 100644
+--- a/thirdparty/sdl/libm/e_pow.c
++++ b/thirdparty/sdl/libm/e_pow.c
+@@ -59,10 +59,12 @@
+ #include "math_libm.h"
+ #include "math_private.h"
+ 
+-#if defined(_MSC_VER)           /* Handle Microsoft VC++ compiler specifics. */
+-/* C4756: overflow in constant arithmetic */
+-#pragma warning ( disable : 4756 )
+-#endif
++
++/* EGP: volatile, so huge*huge and tiny*tiny overflow and underflow at run time, raising the same
++   flags and giving the same inf and 0, and MSVC has no constant overflow to warn about (C4756). */
++static const volatile double
++huge	=  1.0e300,
++tiny    =  1.0e-300;
+ 
+ static const double
+ bp[] = {1.0, 1.5,},
+@@ -72,8 +74,6 @@ zero    =  0.0,
+ one	=  1.0,
+ two	=  2.0,
+ two53	=  9007199254740992.0,	/* 0x43400000, 0x00000000 */
+-huge	=  1.0e300,
+-tiny    =  1.0e-300,
+ 	/* poly coefs for (3/2)*(log(x)-2s-2/3*s**3 */
+ L1  =  5.99999999999994648725e-01, /* 0x3FE33333, 0x33333303 */
+ L2  =  4.28571428578550184252e-01, /* 0x3FDB6DB6, 0xDB6FABFF */
+diff --git a/thirdparty/sdl/stdlib/SDL_malloc.c b/thirdparty/sdl/stdlib/SDL_malloc.c
+index a13561e6f..b6e4792c9 100644
+--- a/thirdparty/sdl/stdlib/SDL_malloc.c
++++ b/thirdparty/sdl/stdlib/SDL_malloc.c
+@@ -1470,9 +1470,8 @@ DLMALLOC_EXPORT int mspace_mallopt(int, int);
+ 
+ /*------------------------------ internal #includes ---------------------- */
+ 
+-#ifdef _MSC_VER
+-#pragma warning( disable : 4146 ) /* no "unsigned" warnings */
+-#endif /* _MSC_VER */
++/* EGP: no MSVC warning is disabled here. Unsigned negations are written as SIZE_T_ZERO - x or
++   0U - x, the same value, so C4146 has nothing to flag. */
+ #if !NO_MALLOC_STATS
+ #include <stdio.h>       /* for printing in malloc_stats */
+ #endif /* NO_MALLOC_STATS */
+@@ -2266,7 +2265,7 @@ typedef unsigned int flag_t;           /* The type of various bit flag sets */
+ #define align_as_chunk(A)   (mchunkptr)((A) + align_offset(chunk2mem(A)))
+ 
+ /* Bounds on request (not chunk) sizes. */
+-#define MAX_REQUEST         ((-MIN_CHUNK_SIZE) << 2)
++#define MAX_REQUEST         ((SIZE_T_ZERO - MIN_CHUNK_SIZE) << 2)
+ #define MIN_REQUEST         (MIN_CHUNK_SIZE - CHUNK_OVERHEAD - SIZE_T_ONE)
+ 
+ /* pad request bytes into a usable size */
+@@ -2969,13 +2968,13 @@ static size_t traverse_and_check(mstate m);
+ #define treemap_is_marked(M,i)  ((M)->treemap  &   idx2bit(i))
+ 
+ /* isolate the least set bit of a bitmap */
+-#define least_bit(x)         ((x) & -(x))
++#define least_bit(x)         ((x) & (0U - (x)))
+ 
+ /* mask with all bits to left of least bit of x on */
+-#define left_bits(x)         ((x<<1) | -(x<<1))
++#define left_bits(x)         ((x<<1) | (0U - (x<<1)))
+ 
+ /* mask with all bits to left of or equal to least bit of x on */
+-#define same_or_left_bits(x) ((x) | -(x))
++#define same_or_left_bits(x) ((x) | (0U - (x)))
+ 
+ /* index corresponding to given bit. Use x86 asm if possible */
+ 
+@@ -4476,7 +4475,7 @@ static void dispose_chunk(mstate m, mchunkptr p, size_t psize) {
+ /* allocate a large request from the best fitting chunk in a treebin */
+ static void* tmalloc_large(mstate m, size_t nb) {
+   tchunkptr v = 0;
+-  size_t rsize = -nb; /* Unsigned negation */
++  size_t rsize = SIZE_T_ZERO - nb; /* Unsigned negation */
+   tchunkptr t;
+   bindex_t idx;
+   compute_tree_index(nb, idx);
+@@ -4963,7 +4962,7 @@ static void* internal_memalign(mstate m, size_t alignment, size_t bytes) {
+         */
+         char* br = (char*)mem2chunk((size_t)(((size_t)((char*)mem + alignment -
+                                                        SIZE_T_ONE)) &
+-                                             -alignment));
++                                             (SIZE_T_ZERO - alignment)));
+         char* pos = ((size_t)(br - (char*)(p)) >= MIN_CHUNK_SIZE)?
+           br : br+alignment;
+         mchunkptr newp = (mchunkptr)pos;
+@@ -5467,7 +5466,7 @@ mspace create_mspace(size_t capacity, int locked) {
+   size_t msize;
+   ensure_initialization();
+   msize = pad_request(sizeof(struct malloc_state));
+-  if (capacity < (size_t) -(msize + TOP_FOOT_SIZE + mparams.page_size)) {
++  if (capacity < (size_t) (SIZE_T_ZERO - (msize + TOP_FOOT_SIZE + mparams.page_size))) {
+     size_t rs = ((capacity == 0)? mparams.granularity :
+                  (capacity + TOP_FOOT_SIZE + msize));
+     size_t tsize = granularity_align(rs);
+@@ -5487,7 +5486,7 @@ mspace create_mspace_with_base(void* base, size_t capacity, int locked) {
+   ensure_initialization();
+   msize = pad_request(sizeof(struct malloc_state));
+   if (capacity > msize + TOP_FOOT_SIZE &&
+-      capacity < (size_t) -(msize + TOP_FOOT_SIZE + mparams.page_size)) {
++      capacity < (size_t) (SIZE_T_ZERO - (msize + TOP_FOOT_SIZE + mparams.page_size))) {
+     m = init_user_mstate((char*)base, capacity);
+     m->seg.sflags = EXTERN_BIT;
+     set_lock(m, locked);
+diff --git a/thirdparty/sdl/thread/SDL_thread_c.h b/thirdparty/sdl/thread/SDL_thread_c.h
+index 3659b85cc..b8f70d66b 100644
+--- a/thirdparty/sdl/thread/SDL_thread_c.h
++++ b/thirdparty/sdl/thread/SDL_thread_c.h
+@@ -67,18 +67,11 @@ extern void SDL_RunThread(SDL_Thread *thread);
+ typedef struct
+ {
+     int limit;
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable : 4200) // Flexible array members (C99)
+-#endif
+     struct
+     {
+         void *data;
+         void(SDLCALL *destructor)(void *);
+-    } array[];
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif
++    } array[]; // EGP: a C99 flexible array member, standard in the C23 SDL is built as
+ } SDL_TLSData;
+ 
+ // This is how many TLS entries we allocate at once

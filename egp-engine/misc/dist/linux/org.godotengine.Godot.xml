@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-godot-project">
+    <comment>Enhanced Godot Project project</comment>
+    <sub-class-of type="text/plain"/>
+    <icon name="x-godot-project"/>
+    <glob pattern="project.godot"/>
+  </mime-type>
+
+  <mime-type type="application/x-godot-resource">
+    <comment>Enhanced Godot Project resource</comment>
+    <icon name="x-godot-resource"/>
+    <glob pattern="*.res"/>
+    <glob pattern="*.tres"/>
+  </mime-type>
+
+  <mime-type type="application/x-godot-scene">
+    <comment>Enhanced Godot Project scene</comment>
+    <icon name="x-godot-scene"/>
+    <glob pattern="*.scn"/>
+    <glob pattern="*.tscn"/>
+    <glob pattern="*.escn"/>
+  </mime-type>
+
+  <mime-type type="application/x-godot-shader">
+    <comment>Enhanced Godot Project shader</comment>
+    <sub-class-of type="text/plain"/>
+    <icon name="x-godot-shader"/>
+    <glob pattern="*.gdshader"/>
+  </mime-type>
+</mime-info>

@@ -1,0 +1,57 @@
+diff --git a/thirdparty/msdfgen/core/shape-description.cpp b/thirdparty/msdfgen/core/shape-description.cpp
+index 6d081a957..8abc2d5ed 100644
+--- a/thirdparty/msdfgen/core/shape-description.cpp
++++ b/thirdparty/msdfgen/core/shape-description.cpp
+@@ -1,12 +1,15 @@
+ 
+-#ifndef _CRT_SECURE_NO_WARNINGS
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+-
+ #include "shape-description.h"
+ 
+ #include <cstdlib>
+ 
++// fscanf is deprecated by the MSVC CRT (C4996); fscanf_s takes the buffer size after each %c target.
++#ifdef _MSC_VER
++#define MSDFGEN_FSCANF_CHAR(input, format, c) fscanf_s(input, format, c, 1u)
++#else
++#define MSDFGEN_FSCANF_CHAR(input, format, c) fscanf(input, format, c)
++#endif
++
+ namespace msdfgen {
+ 
+ int readCharF(FILE *input) {
+@@ -30,7 +33,11 @@ int readCharS(const char **input) {
+ }
+ 
+ int readCoordF(FILE *input, Point2 &coord) {
++#ifdef _MSC_VER
++    return fscanf_s(input, "%lf , %lf", &coord.x, &coord.y);
++#else
+     return fscanf(input, "%lf , %lf", &coord.x, &coord.y);
++#endif
+ }
+ 
+ int readCoordS(const char **input, Point2 &coord) {
+@@ -198,7 +205,7 @@ bool readShapeDescription(FILE *input, Shape &output, bool *colorsSpecified) {
+         int c = readCharF(input);
+         if (c == '@') {
+             char after = '\0';
+-            if (fscanf(input, "y-%c", &after) == 1 && (after == 'u' || after == 'd')) {
++            if (MSDFGEN_FSCANF_CHAR(input, "y-%c", &after) == 1 && (after == 'u' || after == 'd')) {
+                 switch (after) {
+                     case 'u':
+                         output.setYAxisOrientation(Y_UPWARD);
+@@ -207,9 +214,9 @@ bool readShapeDescription(FILE *input, Shape &output, bool *colorsSpecified) {
+                         output.setYAxisOrientation(Y_DOWNWARD);
+                         break;
+                 }
+-                if (fscanf(input, after == 'u' ? "p%c" : "own%c", &after) != 1)
++                if (MSDFGEN_FSCANF_CHAR(input, after == 'u' ? "p%c" : "own%c", &after) != 1)
+                     return feof(input) != 0;
+-            } else if (fscanf(input, "invert-y%c", &after) == 1)
++            } else if (MSDFGEN_FSCANF_CHAR(input, "invert-y%c", &after) == 1)
+                 output.inverseYAxis = true;
+             else
+                 return feof(input) != 0;

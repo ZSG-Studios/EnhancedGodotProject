@@ -1,0 +1,14 @@
+diff --git a/thirdparty/libtheora/encode.c b/thirdparty/libtheora/encode.c
+index 603cb8f90..7d3954408 100644
+--- a/thirdparty/libtheora/encode.c
++++ b/thirdparty/libtheora/encode.c
+@@ -1399,7 +1399,8 @@ int th_encode_ctl(th_enc_ctx *_enc,int _req,void *_buf,size_t _buf_sz){
+       /*If we can't allocate enough memory, don't change any of the state.*/
+       if(ret==TH_EFAULT)return ret;
+       vp3_compatible=*(int *)_buf;
+-      _enc->vp3_compatible=vp3_compatible;
++      /*Any non-zero value enables it, including multiples of 256.*/
++      _enc->vp3_compatible=(unsigned char)(vp3_compatible!=0);
+       if(oc_enc_set_huffman_codes(_enc,TH_VP31_HUFF_CODES)<0)vp3_compatible=0;
+       if(ret<0)vp3_compatible=0;
+       if(_enc->state.info.pixel_fmt!=TH_PF_420||

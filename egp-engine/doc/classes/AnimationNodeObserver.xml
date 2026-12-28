@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="AnimationNodeObserver" inherits="Resource" api_type="core" experimental="" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Base class for observer types which relay [AnimationNode] events for a particular [AnimationTree] node.
+	</brief_description>
+	<description>
+		Some [AnimationNode]s expose an [code]observer[/code] parameter in the [AnimationTree], for example [code]parameters/OneShot/observer[/code]. When an observer of the matching type is assigned to that parameter, the node emits signals on it as its playback state changes, so that scripts can react to events of that specific node. If no observer is assigned, no signals are emitted.
+		This class is abstract; use one of its subclasses: [AnimationNodeObserverBlendSpace], [AnimationNodeObserverOneShot] or [AnimationNodeObserverTransition]. Observers are local to the scene and are duplicated with the [AnimationTree], so each instance gets its own observer.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="resource_local_to_scene" type="bool" setter="set_local_to_scene" getter="is_local_to_scene" overrides="Resource" default="true" />
+	</members>
+</class>

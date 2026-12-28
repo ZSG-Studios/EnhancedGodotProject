@@ -1,0 +1,3482 @@
+diff --git a/thirdparty/sdl/SDL_hints.c b/thirdparty/sdl/SDL_hints.c
+--- a/thirdparty/sdl/SDL_hints.c
++++ b/thirdparty/sdl/SDL_hints.c
+@@ -73,7 +73,7 @@
+     return props;
+ }
+ 
+-static void SDLCALL CleanupHintProperty(void *, void *value)
++static void SDLCALL CleanupHintProperty([[maybe_unused]] void *userdata, void *value)
+ {
+     SDL_Hint *hint = (SDL_Hint *) value;
+     SDL_free(hint->value);
+@@ -212,7 +212,7 @@
+     return result;
+ }
+ 
+-static void SDLCALL ResetHintsCallback(void *, SDL_PropertiesID hints, const char *name)
++static void SDLCALL ResetHintsCallback([[maybe_unused]] void *userdata, SDL_PropertiesID hints, const char *name)
+ {
+     SDL_Hint *hint = (SDL_Hint *)SDL_GetPointerProperty(hints, name, NULL);
+     if (!hint) {
+diff --git a/thirdparty/sdl/SDL_log.c b/thirdparty/sdl/SDL_log.c
+--- a/thirdparty/sdl/SDL_log.c
++++ b/thirdparty/sdl/SDL_log.c
+@@ -124,7 +124,7 @@
+ SDL_COMPILE_TIME_ASSERT(android_priority, SDL_arraysize(SDL_android_priority) == SDL_LOG_PRIORITY_COUNT);
+ #endif // SDL_PLATFORM_ANDROID
+ 
+-static void SDLCALL SDL_LoggingChanged(void *, const char *, const char *, const char *)
++static void SDLCALL SDL_LoggingChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, [[maybe_unused]] const char *hint)
+ {
+     SDL_ResetLogPriorities();
+ }
+diff --git a/thirdparty/sdl/SDL_properties.c b/thirdparty/sdl/SDL_properties.c
+--- a/thirdparty/sdl/SDL_properties.c
++++ b/thirdparty/sdl/SDL_properties.c
+@@ -54,7 +54,7 @@
+ static SDL_AtomicU32 SDL_global_properties;
+ 
+ 
+-static void SDL_FreePropertyWithCleanup(const void *key, const void *value, void *, bool cleanup)
++static void SDL_FreePropertyWithCleanup(const void *key, const void *value, [[maybe_unused]] void *data, bool cleanup)
+ {
+     SDL_Property *property = (SDL_Property *)value;
+     if (property) {
+@@ -102,7 +102,7 @@
+     return initialized;
+ }
+ 
+-static bool SDLCALL FreeOneProperties(void *, const SDL_HashTable *, const void *, const void *value)
++static bool SDLCALL FreeOneProperties([[maybe_unused]] void *userdata, [[maybe_unused]] const SDL_HashTable *table, [[maybe_unused]] const void *key, const void *value)
+ {
+     SDL_FreeProperties((SDL_Properties *)value);
+     return true;  // keep iterating.
+@@ -203,7 +203,7 @@
+     bool result;
+ } CopyOnePropertyData;
+ 
+-static bool SDLCALL CopyOneProperty(void *userdata, const SDL_HashTable *, const void *key, const void *value)
++static bool SDLCALL CopyOneProperty(void *userdata, [[maybe_unused]] const SDL_HashTable *table, const void *key, const void *value)
+ {
+     const SDL_Property *src_property = (const SDL_Property *)value;
+     if (src_property->cleanup) {
+@@ -395,7 +395,7 @@
+     return SDL_PrivateSetProperty(props, name, property);
+ }
+ 
+-static void SDLCALL CleanupFreeableProperty(void *, void *value)
++static void SDLCALL CleanupFreeableProperty([[maybe_unused]] void *userdata, void *value)
+ {
+     SDL_free(value);
+ }
+@@ -405,7 +405,7 @@
+     return SDL_SetPointerPropertyWithCleanup(props, name, value, CleanupFreeableProperty, NULL);
+ }
+ 
+-static void SDLCALL CleanupSurface(void *, void *)
++static void SDLCALL CleanupSurface([[maybe_unused]] void *userdata, [[maybe_unused]] void *value)
+ {
+     // SDL_Surface *surface = (SDL_Surface *)value;
+ 
+@@ -777,7 +777,7 @@
+     return true;
+ }
+ 
+-static void SDLCALL SDL_DumpPropertiesCallback(void *, SDL_PropertiesID props, const char *name)
++static void SDLCALL SDL_DumpPropertiesCallback([[maybe_unused]] void *userdata, SDL_PropertiesID props, const char *name)
+ {
+     switch (SDL_GetPropertyType(props, name)) {
+     case SDL_PROPERTY_TYPE_POINTER:
+diff --git a/thirdparty/sdl/SDL_utils.c b/thirdparty/sdl/SDL_utils.c
+--- a/thirdparty/sdl/SDL_utils.c
++++ b/thirdparty/sdl/SDL_utils.c
+@@ -176,7 +176,7 @@
+ static SDL_HashTable *SDL_objects;
+ bool SDL_object_validation = true;
+ 
+-static void SDLCALL SDL_InvalidParamChecksChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL SDL_InvalidParamChecksChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     bool validation_enabled = true;
+ 
+@@ -199,12 +199,12 @@
+     SDL_object_validation = validation_enabled;
+ }
+ 
+-static Uint32 SDLCALL SDL_HashObject(void *, const void *key)
++static Uint32 SDLCALL SDL_HashObject([[maybe_unused]] void *unused, const void *key)
+ {
+     return (Uint32)(uintptr_t)key;
+ }
+ 
+-static bool SDL_KeyMatchObject(void *, const void *a, const void *b)
++static bool SDL_KeyMatchObject([[maybe_unused]] void *unused, const void *a, const void *b)
+ {
+     return (a == b);
+ }
+@@ -248,7 +248,7 @@
+     int num_objects;
+ } GetOneObjectData;
+ 
+-static bool SDLCALL GetOneObject(void *userdata, const SDL_HashTable *, const void *object, const void *object_type)
++static bool SDLCALL GetOneObject(void *userdata, [[maybe_unused]] const SDL_HashTable *table, const void *object, const void *object_type)
+ {
+     GetOneObjectData *data = (GetOneObjectData *) userdata;
+     if ((SDL_ObjectType)(uintptr_t)object_type == data->type) {
+@@ -268,7 +268,7 @@
+     return data.num_objects;
+ }
+ 
+-static bool SDLCALL LogOneLeakedObject(void *, const SDL_HashTable *, const void *object, const void *object_type)
++static bool SDLCALL LogOneLeakedObject([[maybe_unused]] void *userdata, [[maybe_unused]] const SDL_HashTable *table, const void *object, const void *object_type)
+ {
+     const char *type = "unknown object";
+     switch ((SDL_ObjectType)(uintptr_t)object_type) {
+diff --git a/thirdparty/sdl/core/linux/SDL_dbus.c b/thirdparty/sdl/core/linux/SDL_dbus.c
+--- a/thirdparty/sdl/core/linux/SDL_dbus.c
++++ b/thirdparty/sdl/core/linux/SDL_dbus.c
+@@ -818,7 +818,7 @@
+     bool done;
+ } SDL_DBus_CameraPortalMessageHandlerData;
+ 
+-static DBusHandlerResult SDL_DBus_CameraPortalMessageHandler(DBusConnection *, DBusMessage *msg, void *v)
++static DBusHandlerResult SDL_DBus_CameraPortalMessageHandler([[maybe_unused]] DBusConnection *conn, DBusMessage *msg, void *v)
+ {
+     SDL_DBus_CameraPortalMessageHandlerData *data = v;
+     const char *name, *old, *new;
+diff --git a/thirdparty/sdl/core/linux/SDL_evdev.c b/thirdparty/sdl/core/linux/SDL_evdev.c
+--- a/thirdparty/sdl/core/linux/SDL_evdev.c
++++ b/thirdparty/sdl/core/linux/SDL_evdev.c
+@@ -606,7 +606,7 @@
+     // return 0; // scancode;
+ // }
+ 
+-static bool SDL_EVDEV_init_keyboard(SDL_evdevlist_item *item, int)
++static bool SDL_EVDEV_init_keyboard(SDL_evdevlist_item *item, [[maybe_unused]] int udev_class)
+ {
+     char name[128];
+ 
+@@ -618,12 +618,12 @@
+     return true;
+ }
+ 
+-static void SDL_EVDEV_destroy_keyboard(SDL_evdevlist_item *)
++static void SDL_EVDEV_destroy_keyboard([[maybe_unused]] SDL_evdevlist_item *item)
+ {
+     // SDL_RemoveKeyboard((SDL_KeyboardID)item->fd);
+ }
+ 
+-static bool SDL_EVDEV_init_mouse(SDL_evdevlist_item *item, int)
++static bool SDL_EVDEV_init_mouse(SDL_evdevlist_item *item, [[maybe_unused]] int udev_class)
+ {
+     char name[128];
+     int ret;
+@@ -655,12 +655,12 @@
+     return true;
+ }
+ 
+-static void SDL_EVDEV_destroy_mouse(SDL_evdevlist_item *)
++static void SDL_EVDEV_destroy_mouse([[maybe_unused]] SDL_evdevlist_item *item)
+ {
+     // SDL_RemoveMouse((SDL_MouseID)item->fd);
+ }
+ 
+-static bool SDL_EVDEV_init_touchscreen(SDL_evdevlist_item *item, int)
++static bool SDL_EVDEV_init_touchscreen(SDL_evdevlist_item *item, [[maybe_unused]] int udev_class)
+ {
+     int ret;
+     unsigned long xreq, yreq;
+diff --git a/thirdparty/sdl/core/linux/SDL_evdev_kbd.c b/thirdparty/sdl/core/linux/SDL_evdev_kbd.c
+--- a/thirdparty/sdl/core/linux/SDL_evdev_kbd.c
++++ b/thirdparty/sdl/core/linux/SDL_evdev_kbd.c
+@@ -972,23 +972,23 @@
+     return NULL;
+ }
+ 
+-void SDL_EVDEV_kbd_set_muted(SDL_EVDEV_keyboard_state *, bool)
+-{
+-}
+-
+-void SDL_EVDEV_kbd_set_vt_switch_callbacks(SDL_EVDEV_keyboard_state *, void (*)(void *), void *, void (*)(void *), void *)
+-{
+-}
+-
+-void SDL_EVDEV_kbd_update(SDL_EVDEV_keyboard_state *)
+-{
+-}
+-
+-void SDL_EVDEV_kbd_keycode(SDL_EVDEV_keyboard_state *, unsigned int, int)
+-{
+-}
+-
+-void SDL_EVDEV_kbd_quit(SDL_EVDEV_keyboard_state *)
++void SDL_EVDEV_kbd_set_muted([[maybe_unused]] SDL_EVDEV_keyboard_state *state, [[maybe_unused]] bool muted)
++{
++}
++
++void SDL_EVDEV_kbd_set_vt_switch_callbacks([[maybe_unused]] SDL_EVDEV_keyboard_state *state, void ([[maybe_unused]] *release_callback)(void *), [[maybe_unused]] void *release_callback_data, void ([[maybe_unused]] *acquire_callback)(void *), [[maybe_unused]] void *acquire_callback_data)
++{
++}
++
++void SDL_EVDEV_kbd_update([[maybe_unused]] SDL_EVDEV_keyboard_state *state)
++{
++}
++
++void SDL_EVDEV_kbd_keycode([[maybe_unused]] SDL_EVDEV_keyboard_state *state, [[maybe_unused]] unsigned int keycode, [[maybe_unused]] int down)
++{
++}
++
++void SDL_EVDEV_kbd_quit([[maybe_unused]] SDL_EVDEV_keyboard_state *state)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/core/linux/SDL_udev.c b/thirdparty/sdl/core/linux/SDL_udev.c
+--- a/thirdparty/sdl/core/linux/SDL_udev.c
++++ b/thirdparty/sdl/core/linux/SDL_udev.c
+@@ -397,7 +397,7 @@
+     return result;
+ }
+ 
+-static void get_caps(struct udev_device *, struct udev_device *pdev, const char *attr, unsigned long *bitmask, size_t bitmask_len)
++static void get_caps([[maybe_unused]] struct udev_device *dev, struct udev_device *pdev, const char *attr, unsigned long *bitmask, size_t bitmask_len)
+ {
+     const char *value;
+     char text[4096];
+diff --git a/thirdparty/sdl/core/windows/SDL_hid.c b/thirdparty/sdl/core/windows/SDL_hid.c
+--- a/thirdparty/sdl/core/windows/SDL_hid.c
++++ b/thirdparty/sdl/core/windows/SDL_hid.c
+@@ -184,7 +184,7 @@
+ extern void WIN_CheckKeyboardAndMouseHotplug(bool hid_loaded);
+ #endif
+ 
+-static int SDLCALL DeviceHotplugThread(void *)
++static int SDLCALL DeviceHotplugThread([[maybe_unused]] void *unused)
+ {
+     bool hid_loaded = WIN_LoadHIDDLL();
+ 
+@@ -202,7 +202,7 @@
+     return 0;
+ }
+ 
+-static DWORD CALLBACK SDL_DeviceNotificationFunc(HCMNOTIFICATION, PVOID, CM_NOTIFY_ACTION action, PCM_NOTIFY_EVENT_DATA, DWORD)
++static DWORD CALLBACK SDL_DeviceNotificationFunc([[maybe_unused]] HCMNOTIFICATION hNotify, [[maybe_unused]] PVOID context, CM_NOTIFY_ACTION action, [[maybe_unused]] PCM_NOTIFY_EVENT_DATA eventData, [[maybe_unused]] DWORD event_data_size)
+ {
+     if (action == CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL ||
+         action == CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL) {
+diff --git a/thirdparty/sdl/events/SDL_events.c b/thirdparty/sdl/events/SDL_events.c
+--- a/thirdparty/sdl/events/SDL_events.c
++++ b/thirdparty/sdl/events/SDL_events.c
+@@ -237,7 +237,7 @@
+     entry->next = NULL;
+ }
+ 
+-static void SDL_FreeTemporaryMemoryEntry(SDL_TemporaryMemoryState *, SDL_TemporaryMemory *entry, bool free_data)
++static void SDL_FreeTemporaryMemoryEntry([[maybe_unused]] SDL_TemporaryMemoryState *state, SDL_TemporaryMemory *entry, bool free_data)
+ {
+     if (free_data) {
+         SDL_free(entry->memory);
+@@ -407,7 +407,7 @@
+ 
+ static bool SDL_update_joysticks = true;
+ 
+-static void SDLCALL SDL_AutoUpdateJoysticksChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL SDL_AutoUpdateJoysticksChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_update_joysticks = SDL_GetStringBoolean(hint, true);
+ }
+@@ -418,14 +418,14 @@
+ 
+ static bool SDL_update_sensors = true;
+ 
+-static void SDLCALL SDL_AutoUpdateSensorsChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL SDL_AutoUpdateSensorsChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_update_sensors = SDL_GetStringBoolean(hint, true);
+ }
+ 
+ #endif // !SDL_SENSOR_DISABLED
+ 
+-static void SDLCALL SDL_PollSentinelChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PollSentinelChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_SetEventEnabled(SDL_EVENT_POLL_SENTINEL, SDL_GetStringBoolean(hint, true));
+ }
+@@ -438,7 +438,7 @@
+  */
+ static int SDL_EventLoggingVerbosity = 0;
+ 
+-static void SDLCALL SDL_EventLoggingChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL SDL_EventLoggingChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_EventLoggingVerbosity = (hint && *hint) ? SDL_clamp(SDL_atoi(hint), 0, 3) : 0;
+ }
+diff --git a/thirdparty/sdl/filesystem/SDL_filesystem.c b/thirdparty/sdl/filesystem/SDL_filesystem.c
+--- a/thirdparty/sdl/filesystem/SDL_filesystem.c
++++ b/thirdparty/sdl/filesystem/SDL_filesystem.c
+@@ -465,12 +465,12 @@
+     return result;
+ }
+ 
+-static bool GlobDirectoryGetPathInfo(const char *path, SDL_PathInfo *info, void *)
++static bool GlobDirectoryGetPathInfo(const char *path, SDL_PathInfo *info, [[maybe_unused]] void *userdata)
+ {
+     return SDL_GetPathInfo(path, info);
+ }
+ 
+-static bool GlobDirectoryEnumerator(const char *path, SDL_EnumerateDirectoryCallback cb, void *cbuserdata, void *)
++static bool GlobDirectoryEnumerator(const char *path, SDL_EnumerateDirectoryCallback cb, void *cbuserdata, [[maybe_unused]] void *userdata)
+ {
+     return SDL_EnumerateDirectory(path, cb, cbuserdata);
+ }
+diff --git a/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c b/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c
+--- a/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c
++++ b/thirdparty/sdl/haptic/hidapi/SDL_hidapihaptic_lg4ff.c
+@@ -969,12 +969,12 @@
+     SDL_DestroyMutex(ctx->mutex);
+ }
+ 
+-static int SDL_HIDAPI_HapticDriverLg4ff_NumEffects(SDL_HIDAPI_HapticDevice *)
++static int SDL_HIDAPI_HapticDriverLg4ff_NumEffects([[maybe_unused]] SDL_HIDAPI_HapticDevice *device)
+ {
+     return LG4FF_MAX_EFFECTS;
+ }
+ 
+-static Uint32 SDL_HIDAPI_HapticDriverLg4ff_GetFeatures(SDL_HIDAPI_HapticDevice *)
++static Uint32 SDL_HIDAPI_HapticDriverLg4ff_GetFeatures([[maybe_unused]] SDL_HIDAPI_HapticDevice *device)
+ {
+     return SDL_HAPTIC_CONSTANT |
+         SDL_HAPTIC_SPRING |
+@@ -996,7 +996,7 @@
+     return (features & effect->type)? true : false;
+ }
+ 
+-static int SDL_HIDAPI_HapticDriverLg4ff_NumAxes(SDL_HIDAPI_HapticDevice *)
++static int SDL_HIDAPI_HapticDriverLg4ff_NumAxes([[maybe_unused]] SDL_HIDAPI_HapticDevice *device)
+ {
+     return 1;
+ }
+@@ -1235,12 +1235,12 @@
+     return true;
+ }
+ 
+-static bool SDL_HIDAPI_HapticDriverLg4ff_Pause(SDL_HIDAPI_HapticDevice *)
++static bool SDL_HIDAPI_HapticDriverLg4ff_Pause([[maybe_unused]] SDL_HIDAPI_HapticDevice *device)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool SDL_HIDAPI_HapticDriverLg4ff_Resume(SDL_HIDAPI_HapticDevice *)
++static bool SDL_HIDAPI_HapticDriverLg4ff_Resume([[maybe_unused]] SDL_HIDAPI_HapticDevice *device)
+ {
+     return SDL_Unsupported();
+ }
+diff --git a/thirdparty/sdl/haptic/linux/SDL_syshaptic.c b/thirdparty/sdl/haptic/linux/SDL_syshaptic.c
+--- a/thirdparty/sdl/haptic/linux/SDL_syshaptic.c
++++ b/thirdparty/sdl/haptic/linux/SDL_syshaptic.c
+@@ -1038,8 +1038,8 @@
+ /*
+  * Gets the status of a haptic effect.
+  */
+-int SDL_SYS_HapticGetEffectStatus(SDL_Haptic *,
+-                                  struct haptic_effect *)
++int SDL_SYS_HapticGetEffectStatus([[maybe_unused]] SDL_Haptic *haptic,
++                                  [[maybe_unused]] struct haptic_effect *effect)
+ {
+ #if 0 // Not supported atm.
+     struct input_event ie;
+@@ -1099,7 +1099,7 @@
+ /*
+  * Pausing is not supported atm by linux.
+  */
+-bool SDL_SYS_HapticPause(SDL_Haptic *)
++bool SDL_SYS_HapticPause([[maybe_unused]] SDL_Haptic *haptic)
+ {
+     return SDL_Unsupported();
+ }
+@@ -1107,7 +1107,7 @@
+ /*
+  * Unpausing is not supported atm by linux.
+  */
+-bool SDL_SYS_HapticResume(SDL_Haptic *)
++bool SDL_SYS_HapticResume([[maybe_unused]] SDL_Haptic *haptic)
+ {
+     return SDL_Unsupported();
+ }
+diff --git a/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c b/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c
+--- a/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c
++++ b/thirdparty/sdl/haptic/windows/SDL_dinputhaptic.c
+@@ -42,7 +42,7 @@
+ /*
+  * Like SDL_SetError but for DX error codes.
+  */
+-static bool DI_SetError(const char *str, HRESULT)
++static bool DI_SetError(const char *str, [[maybe_unused]] HRESULT err)
+ {
+     return SDL_SetError("Haptic error %s", str);
+ }
+@@ -1089,7 +1089,7 @@
+     return false;
+ }
+ 
+-bool SDL_DINPUT_HapticRunEffect(SDL_Haptic *, struct haptic_effect *effect, Uint32 iterations)
++bool SDL_DINPUT_HapticRunEffect([[maybe_unused]] SDL_Haptic *haptic, struct haptic_effect *effect, Uint32 iterations)
+ {
+     HRESULT ret;
+     DWORD iter;
+@@ -1109,7 +1109,7 @@
+     return true;
+ }
+ 
+-bool SDL_DINPUT_HapticStopEffect(SDL_Haptic *, struct haptic_effect *effect)
++bool SDL_DINPUT_HapticStopEffect([[maybe_unused]] SDL_Haptic *haptic, struct haptic_effect *effect)
+ {
+     HRESULT ret;
+ 
+@@ -1120,7 +1120,7 @@
+     return true;
+ }
+ 
+-void SDL_DINPUT_HapticDestroyEffect(SDL_Haptic *, struct haptic_effect *effect)
++void SDL_DINPUT_HapticDestroyEffect([[maybe_unused]] SDL_Haptic *haptic, struct haptic_effect *effect)
+ {
+     HRESULT ret;
+ 
+@@ -1131,7 +1131,7 @@
+     SDL_SYS_HapticFreeDIEFFECT(&effect->hweffect->effect, effect->effect.type);
+ }
+ 
+-int SDL_DINPUT_HapticGetEffectStatus(SDL_Haptic *, struct haptic_effect *effect)
++int SDL_DINPUT_HapticGetEffectStatus([[maybe_unused]] SDL_Haptic *haptic, struct haptic_effect *effect)
+ {
+     HRESULT ret;
+     DWORD status;
+diff --git a/thirdparty/sdl/hidapi/SDL_hidapi.c b/thirdparty/sdl/hidapi/SDL_hidapi.c
+--- a/thirdparty/sdl/hidapi/SDL_hidapi.c
++++ b/thirdparty/sdl/hidapi/SDL_hidapi.c
+@@ -1126,12 +1126,12 @@
+ static bool SDL_hidapi_only_controllers;
+ static char *SDL_hidapi_ignored_devices = NULL;
+ 
+-static void SDLCALL OnlyControllersChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL OnlyControllersChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_hidapi_only_controllers = SDL_GetStringBoolean(hint, true);
+ }
+ 
+-static void SDLCALL IgnoredDevicesChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL IgnoredDevicesChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_free(SDL_hidapi_ignored_devices);
+     if (hint && *hint) {
+diff --git a/thirdparty/sdl/io/SDL_iostream.c b/thirdparty/sdl/io/SDL_iostream.c
+--- a/thirdparty/sdl/io/SDL_iostream.c
++++ b/thirdparty/sdl/io/SDL_iostream.c
+@@ -303,7 +303,7 @@
+     return bytes;
+ }
+ 
+-static bool SDLCALL windows_file_flush(void *userdata, SDL_IOStatus *)
++static bool SDLCALL windows_file_flush(void *userdata, [[maybe_unused]] SDL_IOStatus *status)
+ {
+     IOStreamWindowsData *iodata = (IOStreamWindowsData *) userdata;
+     if (!FlushFileBuffers(iodata->h)) {
+@@ -501,7 +501,7 @@
+     return (size_t)bytes;
+ }
+ 
+-static bool SDLCALL fd_flush(void *userdata, SDL_IOStatus *)
++static bool SDLCALL fd_flush(void *userdata, [[maybe_unused]] SDL_IOStatus *status)
+ {
+     IOStreamFDData *iodata = (IOStreamFDData *) userdata;
+     int result;
+diff --git a/thirdparty/sdl/joystick/SDL_gamepad.c b/thirdparty/sdl/joystick/SDL_gamepad.c
+--- a/thirdparty/sdl/joystick/SDL_gamepad.c
++++ b/thirdparty/sdl/joystick/SDL_gamepad.c
+@@ -472,7 +472,7 @@
+ /*
+  * Event filter to fire gamepad events from joystick ones
+  */
+-static bool SDLCALL SDL_GamepadEventWatcher(void *, SDL_Event *event)
++static bool SDLCALL SDL_GamepadEventWatcher([[maybe_unused]] void *userdata, SDL_Event *event)
+ {
+     SDL_Gamepad *gamepad;
+ 
+@@ -564,7 +564,7 @@
+  * event delivery would lock the event queue and then from within the
+  * event watcher function lock the joysticks.
+  */
+-void SDL_GamepadSensorWatcher(Uint64 timestamp, SDL_SensorID sensor, Uint64 sensor_timestamp, float *data, int)
++void SDL_GamepadSensorWatcher(Uint64 timestamp, SDL_SensorID sensor, Uint64 sensor_timestamp, float *data, [[maybe_unused]] int num_values)
+ {
+     SDL_Gamepad *gamepad;
+ 
+@@ -1052,7 +1052,7 @@
+ /*
+ * Helper function to decode SInput features information packed into version
+ */
+-static void SDL_CreateMappingStringForSInputGamepad(Uint16, Uint16, Uint8, Uint16 version, Uint8 face_style, char* mapping_string, size_t mapping_string_len)
++static void SDL_CreateMappingStringForSInputGamepad([[maybe_unused]] Uint16 vendor, [[maybe_unused]] Uint16 product, [[maybe_unused]] Uint8 sub_product, Uint16 version, Uint8 face_style, char* mapping_string, size_t mapping_string_len)
+ {
+     SDL_SInputStyles_t decoded = { 0 };
+ 
+@@ -2262,7 +2262,7 @@
+ /*
+  * Helper function to determine pre-calculated offset to certain joystick mappings
+  */
+-static GamepadMapping_t *SDL_PrivateGetGamepadMappingForNameAndGUID(const char *, SDL_GUID guid)
++static GamepadMapping_t *SDL_PrivateGetGamepadMappingForNameAndGUID([[maybe_unused]] const char *name, SDL_GUID guid)
+ {
+     GamepadMapping_t *mapping;
+ 
+diff --git a/thirdparty/sdl/joystick/SDL_joystick.c b/thirdparty/sdl/joystick/SDL_joystick.c
+--- a/thirdparty/sdl/joystick/SDL_joystick.c
++++ b/thirdparty/sdl/joystick/SDL_joystick.c
+@@ -822,7 +822,7 @@
+     return true;
+ }
+ 
+-static void SDLCALL SDL_JoystickAllowBackgroundEventsChanged(void *, const char *, const char *, const char *hint)
++static void SDLCALL SDL_JoystickAllowBackgroundEventsChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     if (SDL_GetStringBoolean(hint, false)) {
+         SDL_joystick_allows_background_events = true;
+@@ -3946,7 +3946,7 @@
+     SDL_LoadVIDPIDListFromHint(excluded_list, &list->num_excluded_entries, &list->max_excluded_entries, &list->excluded_entries);
+ }
+ 
+-static void SDLCALL SDL_VIDPIDIncludedHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_VIDPIDIncludedHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_vidpid_list *list = (SDL_vidpid_list *)userdata;
+     const char *included_list = hint;
+@@ -3962,7 +3962,7 @@
+     SDL_LoadVIDPIDListFromHints(list, included_list, excluded_list);
+ }
+ 
+-static void SDLCALL SDL_VIDPIDExcludedHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_VIDPIDExcludedHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_vidpid_list *list = (SDL_vidpid_list *)userdata;
+     const char *included_list = NULL;
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_8bitdo.c
+@@ -284,12 +284,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_Driver8BitDo_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_Driver8BitDo_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_Driver8BitDo_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_Driver8BitDo_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -391,7 +391,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_Driver8BitDo_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_Driver8BitDo_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_Driver8BitDo_Context *ctx = (SDL_Driver8BitDo_Context *)device->context;
+     if (ctx->rumble_supported) {
+@@ -414,7 +414,7 @@
+     }
+ }
+ 
+-static bool HIDAPI_Driver8BitDo_RumbleJoystickTriggers(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 left_rumble, Uint16 right_rumble)
++static bool HIDAPI_Driver8BitDo_RumbleJoystickTriggers(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
+ {
+     SDL_Driver8BitDo_Context* ctx = (SDL_Driver8BitDo_Context*)device->context;
+     if (ctx->trigger_rumble_supported) {
+@@ -437,7 +437,7 @@
+     }
+ }
+ 
+-static Uint32 HIDAPI_Driver8BitDo_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_Driver8BitDo_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_Driver8BitDo_Context *ctx = (SDL_Driver8BitDo_Context *)device->context;
+     Uint32 caps = 0;
+@@ -450,17 +450,17 @@
+     return caps;
+ }
+ 
+-static bool HIDAPI_Driver8BitDo_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_Driver8BitDo_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_Driver8BitDo_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_Driver8BitDo_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_Driver8BitDo_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_Driver8BitDo_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_Driver8BitDo_Context *ctx = (SDL_Driver8BitDo_Context *)device->context;
+     if (ctx->sensors_supported) {
+@@ -839,11 +839,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_Driver8BitDo_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_Driver8BitDo_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_Driver8BitDo_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_Driver8BitDo_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_combined.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_combined.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_combined.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_combined.c
+@@ -26,11 +26,11 @@
+ #include "SDL_hidapijoystick_c.h"
+ #include "../SDL_sysjoystick.h"
+ 
+-static void HIDAPI_DriverCombined_RegisterHints(SDL_HintCallback, void *)
+-{
+-}
+-
+-static void HIDAPI_DriverCombined_UnregisterHints(SDL_HintCallback, void *)
++static void HIDAPI_DriverCombined_RegisterHints([[maybe_unused]] SDL_HintCallback callback, [[maybe_unused]] void *userdata)
++{
++}
++
++static void HIDAPI_DriverCombined_UnregisterHints([[maybe_unused]] SDL_HintCallback callback, [[maybe_unused]] void *userdata)
+ {
+ }
+ 
+@@ -39,7 +39,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverCombined_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType, Uint16, Uint16, Uint16, int, int, int, int)
++static bool HIDAPI_DriverCombined_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, [[maybe_unused]] SDL_GamepadType type, [[maybe_unused]] Uint16 vendor_id, [[maybe_unused]] Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     // This is always explicitly created for combined devices
+     return false;
+@@ -50,12 +50,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverCombined_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverCombined_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverCombined_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverCombined_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -160,7 +160,7 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverCombined_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverCombined_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+@@ -203,7 +203,7 @@
+     }
+ }
+ 
+-static void HIDAPI_DriverCombined_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverCombined_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_flydigi.c
+@@ -486,7 +486,7 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverFlydigi_HandleInfoResponse(SDL_Joystick *joystick, SDL_DriverFlydigi_Context *ctx, Uint8 *data, int)
++static void HIDAPI_DriverFlydigi_HandleInfoResponse(SDL_Joystick *joystick, SDL_DriverFlydigi_Context *ctx, Uint8 *data, [[maybe_unused]] int size)
+ {
+     SDL_PowerState state;
+     int percent;
+@@ -540,7 +540,7 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverFlydigi_HandleAcquireResponse(SDL_HIDAPI_Device *, Uint8 *, int)
++static void HIDAPI_DriverFlydigi_HandleAcquireResponse([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] Uint8 *data, [[maybe_unused]] int size)
+ {
+     // This response might be from another application (e.g. the Space Station Service)
+     // so let's rely on the status response to determine whether the controller is available
+@@ -561,7 +561,7 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverFlydigi_HandleStatusResponse(SDL_HIDAPI_Device *device, Uint8 *data, int)
++static void HIDAPI_DriverFlydigi_HandleStatusResponse(SDL_HIDAPI_Device *device, Uint8 *data, [[maybe_unused]] int size)
+ {
+     SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+ 
+@@ -685,12 +685,12 @@
+     }
+ }
+ 
+-static int HIDAPI_DriverFlydigi_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverFlydigi_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverFlydigi_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverFlydigi_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -765,7 +765,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverFlydigi_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+
+@@ -779,7 +779,7 @@
+     }
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_RumbleJoystickTriggers(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 left_rumble, Uint16 right_rumble)
++static bool HIDAPI_DriverFlydigi_RumbleJoystickTriggers(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
+ {
+     SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+ 
+@@ -797,7 +797,7 @@
+     }
+ }
+ 
+-static Uint32 HIDAPI_DriverFlydigi_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverFlydigi_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+     Uint32 caps = SDL_JOYSTICK_CAP_RUMBLE;
+@@ -808,17 +808,17 @@
+     return caps;
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverFlydigi_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverFlydigi_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverFlydigi_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+     if (ctx->sensors_supported) {
+@@ -1099,7 +1099,7 @@
+     SDL_memcpy(ctx->last_state, data, SDL_min((size_t)size, sizeof(ctx->last_state)));
+ }
+ 
+-static void HIDAPI_DriverFlydigi_HandleStatusUpdate(SDL_HIDAPI_Device *device, Uint8 *, int)
++static void HIDAPI_DriverFlydigi_HandleStatusUpdate(SDL_HIDAPI_Device *device, [[maybe_unused]] Uint8 *data, [[maybe_unused]] int size)
+ {
+     // The status changed, see if we can acquire the controller now
+     SDL_HIDAPI_Flydigi_SendStatusRequest(device);
+@@ -1206,14 +1206,14 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverFlydigi_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
++static void HIDAPI_DriverFlydigi_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     // Don't unacquire the controller, someone else might be using it too.
+     // The controller will automatically unacquire itself after a little while
+     //SDL_HIDAPI_Flydigi_SendAcquireRequest(device, false);
+ }
+ 
+-static void HIDAPI_DriverFlydigi_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverFlydigi_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gamecube.c
+@@ -98,7 +98,7 @@
+     ctx->min_axis[joystick_index * SDL_GAMEPAD_AXIS_COUNT + SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] = 40;
+ }
+ 
+-static void SDLCALL SDL_JoystickGameCubeRumbleBrakeHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_JoystickGameCubeRumbleBrakeHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     if (hint) {
+         SDL_DriverGameCube_Context *ctx = (SDL_DriverGameCube_Context *)userdata;
+@@ -288,7 +288,7 @@
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverGameCube_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverGameCube_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -578,7 +578,7 @@
+     return SDL_SetError("Couldn't find joystick");
+ }
+ 
+-static bool HIDAPI_DriverGameCube_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverGameCube_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+@@ -613,22 +613,22 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverGameCube_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverGameCube_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverGameCube_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverGameCube_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverGameCube_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverGameCube_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static void HIDAPI_DriverGameCube_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverGameCube_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverGameCube_Context *ctx = (SDL_DriverGameCube_Context *)device->context;
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_gip.c
+@@ -1304,10 +1304,10 @@
+ }
+ 
+ static bool GIP_HandleCommandProtocolControl(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Protocol Control message");
+@@ -1417,7 +1417,7 @@
+ 
+ static bool GIP_HandleCommandStatusDevice(
+     GIP_Attachment *attachment,
+-    const GIP_Header *,
++    [[maybe_unused]] const GIP_Header *header,
+     const Uint8 *bytes,
+     int num_bytes)
+ {
+@@ -1524,7 +1524,7 @@
+ 
+ static bool GIP_HandleCommandMetadataRespose(
+     GIP_Attachment *attachment,
+-    const GIP_Header *,
++    [[maybe_unused]] const GIP_Header *header,
+     const Uint8 *bytes,
+     int num_bytes)
+ {
+@@ -1693,10 +1693,10 @@
+ }
+ 
+ static bool GIP_HandleCommandSecurity(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Security message");
+@@ -1705,9 +1705,9 @@
+ 
+ static bool GIP_HandleCommandGuideButtonStatus(
+     GIP_Attachment *attachment,
+-    const GIP_Header *,
++    [[maybe_unused]] const GIP_Header *header,
+     const Uint8 *bytes,
+-    int)
++    [[maybe_unused]] int num_bytes)
+ {
+     Uint64 timestamp = SDL_GetTicksNS();
+     SDL_Joystick *joystick = NULL;
+@@ -1728,10 +1728,10 @@
+ }
+ 
+ static bool GIP_HandleCommandAudioControl(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Audio Control message");
+@@ -1740,7 +1740,7 @@
+ 
+ static bool GIP_HandleCommandFirmware(
+     GIP_Attachment *attachment,
+-    const GIP_Header *,
++    [[maybe_unused]] const GIP_Header *header,
+     const Uint8 *bytes,
+     int num_bytes)
+ {
+@@ -1784,7 +1784,7 @@
+ 
+ static bool GIP_HandleCommandRawReport(
+     GIP_Attachment *attachment,
+-    const GIP_Header *,
++    [[maybe_unused]] const GIP_Header *header,
+     const Uint8 *bytes,
+     int num_bytes)
+ {
+@@ -1846,10 +1846,10 @@
+ }
+ 
+ static bool GIP_HandleCommandHidReport(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // Uint64 timestamp = SDL_GetTicksNS();
+     // SDL doesn't have HID descriptor parsing, so we have to hardcode for the Chatpad descriptor instead.
+@@ -1979,7 +1979,7 @@
+     SDL_Joystick *joystick,
+     Uint64 timestamp,
+     const Uint8 *bytes,
+-    int)
++    [[maybe_unused]] int num_bytes)
+ {
+     if (attachment->last_input[0] != bytes[0]) {
+         SDL_SendJoystickButton(timestamp, joystick, SDL_GAMEPAD_BUTTON_START, ((bytes[0] & 0x04) != 0));
+@@ -2020,11 +2020,11 @@
+ }
+ 
+ static void GIP_HandleGamepadReport(
+-    GIP_Attachment *,
++    [[maybe_unused]] GIP_Attachment *attachment,
+     SDL_Joystick *joystick,
+     Uint64 timestamp,
+     const Uint8 *bytes,
+-    int)
++    [[maybe_unused]] int num_bytes)
+ {
+     Sint16 axis;
+ 
+@@ -2064,7 +2064,7 @@
+ }
+ 
+ static void GIP_HandleGuitarReport(
+-    GIP_Attachment *,
++    [[maybe_unused]] GIP_Attachment *attachment,
+     SDL_Joystick *joystick,
+     Uint64 timestamp,
+     const Uint8 *bytes,
+@@ -2119,7 +2119,7 @@
+ }
+ 
+ static void GIP_HandleDrumKitReport(
+-    GIP_Attachment *,
++    [[maybe_unused]] GIP_Attachment *attachment,
+     SDL_Joystick *joystick,
+     Uint64 timestamp,
+     const Uint8 *bytes,
+@@ -2157,7 +2157,7 @@
+ }
+ 
+ static void GIP_HandleArcadeStickReport(
+-    GIP_Attachment *,
++    [[maybe_unused]] GIP_Attachment *attachment,
+     SDL_Joystick *joystick,
+     Uint64 timestamp,
+     const Uint8 *bytes,
+@@ -2253,7 +2253,7 @@
+ 
+ static bool GIP_HandleLLInputReport(
+     GIP_Attachment *attachment,
+-    const GIP_Header *,
++    [[maybe_unused]] const GIP_Header *header,
+     const Uint8 *bytes,
+     int num_bytes)
+ {
+@@ -2405,10 +2405,10 @@
+ }
+ 
+ static bool GIP_HandleLLStaticConfiguration(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Static Configuration message");
+@@ -2416,10 +2416,10 @@
+ }
+ 
+ static bool GIP_HandleLLButtonInfoReport(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Button Info Report message");
+@@ -2427,10 +2427,10 @@
+ }
+ 
+ static bool GIP_HandleLLOverflowInputReport(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Overflow Input Report message");
+@@ -2438,10 +2438,10 @@
+ }
+ 
+ static bool GIP_HandleAudioData(
+-    GIP_Attachment *,
+-    const GIP_Header *,
+-    const Uint8 *,
+-    int)
++    [[maybe_unused]] GIP_Attachment *attachment,
++    [[maybe_unused]] const GIP_Header *header,
++    [[maybe_unused]] const Uint8 *bytes,
++    [[maybe_unused]] int num_bytes)
+ {
+     // TODO
+     SDL_LogDebug(SDL_LOG_CATEGORY_INPUT, "GIP: Unimplemented Audio Data message");
+@@ -2807,12 +2807,12 @@
+     return true;
+ }
+ 
+-static int HIDAPI_DriverGIP_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverGIP_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverGIP_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverGIP_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -2975,13 +2975,13 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverGIP_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverGIP_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+ 
+-static bool HIDAPI_DriverGIP_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverGIP_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -3051,7 +3051,7 @@
+     }
+     return (num_bytes >= 0);
+ }
+-static void HIDAPI_DriverGIP_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
++static void HIDAPI_DriverGIP_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_lg4ff.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_lg4ff.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_lg4ff.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_lg4ff.c
+@@ -258,15 +258,15 @@
+ 
+ static bool HIDAPI_DriverLg4ff_IsSupportedDevice(
+     SDL_HIDAPI_Device *device,
+-    const char *,
+-    SDL_GamepadType,
++    [[maybe_unused]] const char *name,
++    [[maybe_unused]] SDL_GamepadType type,
+     Uint16 vendor_id,
+     Uint16 product_id,
+     Uint16 version,
+-    int,
+-    int,
+-    int,
+-    int)
++    [[maybe_unused]] int interface_number,
++    [[maybe_unused]] int interface_class,
++    [[maybe_unused]] int interface_subclass,
++    [[maybe_unused]] int interface_protocol)
+ {
+     int i;
+     if (vendor_id != USB_VENDOR_ID_LOGITECH) {
+@@ -518,12 +518,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverLg4ff_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverLg4ff_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverLg4ff_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverLg4ff_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -872,17 +872,17 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverLg4ff_RumbleJoystick(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverLg4ff_RumbleJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 low_frequency_rumble, [[maybe_unused]] Uint16 high_frequency_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverLg4ff_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverLg4ff_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverLg4ff_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverLg4ff_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     switch(device->product_id) {
+         case USB_DEVICE_ID_LOGITECH_G29_WHEEL:
+@@ -939,7 +939,7 @@
+     return SDL_hid_write(device->dev, cmd, sizeof(cmd)) == sizeof(cmd);
+ }
+ 
+-static bool HIDAPI_DriverLg4ff_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint8 red, Uint8 green, Uint8 blue)
++static bool HIDAPI_DriverLg4ff_SetJoystickLED(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
+ {
+     int max_led = red;
+ 
+@@ -959,13 +959,13 @@
+     return HIDAPI_DriverLg4ff_SendLedCommand(device, (Uint8)((5 * max_led) / 255));
+ }
+ 
+-static bool HIDAPI_DriverLg4ff_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *data, int size)
++static bool HIDAPI_DriverLg4ff_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *data, int size)
+ {
+     // allow programs to send raw commands
+     return SDL_hid_write(device->dev, data, size) == size;
+ }
+ 
+-static bool HIDAPI_DriverLg4ff_SetSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverLg4ff_SetSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     // On steam deck, sensors are enabled by default. Nothing to do here.
+     return SDL_Unsupported();
+@@ -977,7 +977,7 @@
+     HIDAPI_DriverLg4ff_SetJoystickLED(device, joystick, 0, 0, 0);
+ }
+ 
+-static void HIDAPI_DriverLg4ff_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverLg4ff_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+     // device context is freed in SDL_hidapijoystick.c
+ }
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_luna.c
+@@ -82,12 +82,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverLuna_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverLuna_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverLuna_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverLuna_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -107,7 +107,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverLuna_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverLuna_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+ #ifdef ENABLE_LUNA_BLUETOOTH_RUMBLE
+     if (device->product_id == BLUETOOTH_PRODUCT_LUNA_CONTROLLER) {
+@@ -130,12 +130,12 @@
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverLuna_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverLuna_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverLuna_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverLuna_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     Uint32 result = 0;
+ 
+@@ -148,17 +148,17 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverLuna_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverLuna_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverLuna_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverLuna_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverLuna_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverLuna_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -386,11 +386,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverLuna_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_DriverLuna_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverLuna_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_DriverLuna_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps3.c
+@@ -219,7 +219,7 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverPS3_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverPS3_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+@@ -246,7 +246,7 @@
+     return HIDAPI_DriverPS3_SendJoystickEffect(device, ctx->joystick, effects, sizeof(effects));
+ }
+ 
+-static void HIDAPI_DriverPS3_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverPS3_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -288,7 +288,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS3_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverPS3_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -298,22 +298,22 @@
+     return HIDAPI_DriverPS3_UpdateEffects(device);
+ }
+ 
+-static bool HIDAPI_DriverPS3_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverPS3_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverPS3_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverPS3_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return SDL_JOYSTICK_CAP_RUMBLE;
+ }
+ 
+-static bool HIDAPI_DriverPS3_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverPS3_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverPS3_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *effect, int size)
++static bool HIDAPI_DriverPS3_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *effect, int size)
+ {
+     Uint8 data[49];
+     int report_size, offset;
+@@ -331,7 +331,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS3_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverPS3_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -582,14 +582,14 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverPS3_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverPS3_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+     ctx->joystick = NULL;
+ }
+ 
+-static void HIDAPI_DriverPS3_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverPS3_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+@@ -622,7 +622,7 @@
+                                                  SDL_HIDAPI_DEFAULT));
+ }
+ 
+-static bool HIDAPI_DriverPS3ThirdParty_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverPS3ThirdParty_IsSupportedDevice(SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     Uint8 data[USB_PACKET_LENGTH];
+     int size;
+@@ -717,12 +717,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverPS3ThirdParty_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverPS3ThirdParty_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverPS3ThirdParty_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverPS3ThirdParty_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -753,32 +753,32 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS3ThirdParty_RumbleJoystick(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverPS3ThirdParty_RumbleJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 low_frequency_rumble, [[maybe_unused]] Uint16 high_frequency_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverPS3ThirdParty_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverPS3ThirdParty_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverPS3ThirdParty_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverPS3ThirdParty_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return 0;
+ }
+ 
+-static bool HIDAPI_DriverPS3ThirdParty_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverPS3ThirdParty_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverPS3ThirdParty_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverPS3ThirdParty_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *effect, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverPS3ThirdParty_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverPS3ThirdParty_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -1074,14 +1074,14 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverPS3ThirdParty_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverPS3ThirdParty_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+     ctx->joystick = NULL;
+ }
+ 
+-static void HIDAPI_DriverPS3ThirdParty_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverPS3ThirdParty_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+@@ -1177,12 +1177,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverPS3SonySixaxis_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverPS3SonySixaxis_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverPS3SonySixaxis_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverPS3SonySixaxis_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -1224,7 +1224,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS3SonySixaxis_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverPS3SonySixaxis_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -1234,22 +1234,22 @@
+     return HIDAPI_DriverPS3_UpdateRumbleSonySixaxis(device);
+ }
+ 
+-static bool HIDAPI_DriverPS3SonySixaxis_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverPS3SonySixaxis_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverPS3SonySixaxis_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverPS3SonySixaxis_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return 0;
+ }
+ 
+-static bool HIDAPI_DriverPS3SonySixaxis_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverPS3SonySixaxis_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverPS3SonySixaxis_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *effect, int size)
++static bool HIDAPI_DriverPS3SonySixaxis_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *effect, int size)
+ {
+     Uint8 data[49];
+     int report_size;
+@@ -1268,7 +1268,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS3SonySixaxis_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverPS3SonySixaxis_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+@@ -1427,14 +1427,14 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverPS3SonySixaxis_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverPS3SonySixaxis_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS3_Context *ctx = (SDL_DriverPS3_Context *)device->context;
+ 
+     ctx->joystick = NULL;
+ }
+ 
+-static void HIDAPI_DriverPS3SonySixaxis_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverPS3SonySixaxis_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps4.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps4.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps4.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps4.c
+@@ -210,7 +210,7 @@
+     return SDL_hid_get_feature_report(dev, report, length);
+ }
+ 
+-static bool HIDAPI_DriverPS4_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverPS4_IsSupportedDevice(SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     Uint8 data[USB_PACKET_LENGTH];
+     int size;
+@@ -470,7 +470,7 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverPS4_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverPS4_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+@@ -793,7 +793,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PS4EnhancedReportsChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PS4EnhancedReportsChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)userdata;
+ 
+@@ -810,7 +810,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PS4ReportIntervalHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PS4ReportIntervalHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     const int DEFAULT_REPORT_INTERVAL = 4;
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)userdata;
+@@ -841,7 +841,7 @@
+     }
+ }
+ 
+-static void HIDAPI_DriverPS4_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverPS4_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+ 
+@@ -889,7 +889,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS4_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverPS4_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+ 
+@@ -903,12 +903,12 @@
+     return HIDAPI_DriverPS4_UpdateEffects(ctx, k_EPS4EffectRumble, true);
+ }
+ 
+-static bool HIDAPI_DriverPS4_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverPS4_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverPS4_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverPS4_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+     Uint32 result = 0;
+@@ -925,7 +925,7 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverPS4_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint8 red, Uint8 green, Uint8 blue)
++static bool HIDAPI_DriverPS4_SetJoystickLED(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+ 
+@@ -1004,7 +1004,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS4_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *effect, int size)
++static bool HIDAPI_DriverPS4_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *effect, int size)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+     EPS4Effect mask;
+@@ -1021,7 +1021,7 @@
+     return HIDAPI_DriverPS4_InternalSendJoystickEffect(ctx, effect, size, mask, true);
+ }
+ 
+-static bool HIDAPI_DriverPS4_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverPS4_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+ 
+@@ -1039,7 +1039,7 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverPS4_HandleStatePacket(SDL_Joystick *joystick, SDL_hid_device *, SDL_DriverPS4_Context *ctx, PS4StatePacket_t *packet, int size)
++static void HIDAPI_DriverPS4_HandleStatePacket(SDL_Joystick *joystick, [[maybe_unused]] SDL_hid_device *dev, SDL_DriverPS4_Context *ctx, PS4StatePacket_t *packet, int size)
+ {
+     static const float TOUCHPAD_SCALEX = 5.20833333e-4f; // 1.0f / 1920
+     static const float TOUCHPAD_SCALEY = 1.08695652e-3f; // 1.0f / 920 // This is noted as being 944 resolution, but 920 feels better
+@@ -1402,7 +1402,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverPS4_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverPS4_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS4_Context *ctx = (SDL_DriverPS4_Context *)device->context;
+ 
+@@ -1418,7 +1418,7 @@
+     ctx->enhanced_mode_available = false;
+ }
+ 
+-static void HIDAPI_DriverPS4_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverPS4_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps5.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps5.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps5.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_ps5.c
+@@ -293,7 +293,7 @@
+     return SDL_hid_get_feature_report(dev, report, length);
+ }
+ 
+-static bool HIDAPI_DriverPS5_IsSupportedDevice(SDL_HIDAPI_Device *device, const char *, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int)
++static bool HIDAPI_DriverPS5_IsSupportedDevice(SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, [[maybe_unused]] int interface_protocol)
+ {
+     Uint8 data[USB_PACKET_LENGTH];
+     int size;
+@@ -583,7 +583,7 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverPS5_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverPS5_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+@@ -920,7 +920,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PS5EnhancedReportsChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PS5EnhancedReportsChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)userdata;
+ 
+@@ -937,7 +937,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PS5PlayerLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PS5PlayerLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)userdata;
+     bool player_lights = SDL_GetStringBoolean(hint, true);
+@@ -949,7 +949,7 @@
+     }
+ }
+ 
+-static void HIDAPI_DriverPS5_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverPS5_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+ 
+@@ -1008,7 +1008,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS5_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverPS5_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+ 
+@@ -1026,12 +1026,12 @@
+     return HIDAPI_DriverPS5_UpdateEffects(ctx, k_EDS5EffectRumble, true);
+ }
+ 
+-static bool HIDAPI_DriverPS5_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverPS5_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverPS5_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverPS5_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+     Uint32 result = 0;
+@@ -1051,7 +1051,7 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverPS5_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint8 red, Uint8 green, Uint8 blue)
++static bool HIDAPI_DriverPS5_SetJoystickLED(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+ 
+@@ -1146,14 +1146,14 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverPS5_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *effect, int size)
++static bool HIDAPI_DriverPS5_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *effect, int size)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+ 
+     return HIDAPI_DriverPS5_InternalSendJoystickEffect(ctx, effect, size, true);
+ }
+ 
+-static bool HIDAPI_DriverPS5_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverPS5_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+ 
+@@ -1171,7 +1171,7 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverPS5_HandleSimpleStatePacket(SDL_Joystick *joystick, SDL_hid_device *, SDL_DriverPS5_Context *ctx, PS5SimpleStatePacket_t *packet, Uint64 timestamp)
++static void HIDAPI_DriverPS5_HandleSimpleStatePacket(SDL_Joystick *joystick, [[maybe_unused]] SDL_hid_device *dev, SDL_DriverPS5_Context *ctx, PS5SimpleStatePacket_t *packet, Uint64 timestamp)
+ {
+     Sint16 axis;
+ 
+@@ -1263,7 +1263,7 @@
+     SDL_memcpy(&ctx->last_state.simple, packet, sizeof(ctx->last_state.simple));
+ }
+ 
+-static void HIDAPI_DriverPS5_HandleStatePacketCommon(SDL_Joystick *joystick, SDL_hid_device *, SDL_DriverPS5_Context *ctx, PS5StatePacketCommon_t *packet, Uint64 timestamp)
++static void HIDAPI_DriverPS5_HandleStatePacketCommon(SDL_Joystick *joystick, [[maybe_unused]] SDL_hid_device *dev, SDL_DriverPS5_Context *ctx, PS5StatePacketCommon_t *packet, Uint64 timestamp)
+ {
+     Sint16 axis;
+ 
+@@ -1683,7 +1683,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverPS5_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverPS5_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverPS5_Context *ctx = (SDL_DriverPS5_Context *)device->context;
+ 
+@@ -1700,7 +1700,7 @@
+     ctx->enhanced_mode_available = false;
+ }
+ 
+-static void HIDAPI_DriverPS5_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverPS5_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_shield.c
+@@ -129,12 +129,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverShield_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverShield_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverShield_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverShield_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -230,7 +230,7 @@
+     return HIDAPI_DriverShield_SendCommand(device, CMD_RUMBLE, rumble_data, sizeof(rumble_data));
+ }
+ 
+-static bool HIDAPI_DriverShield_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverShield_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     if (device->product_id == USB_PRODUCT_NVIDIA_SHIELD_CONTROLLER_V103) {
+         Uint8 rumble_packet[] = { 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+@@ -260,22 +260,22 @@
+     }
+ }
+ 
+-static bool HIDAPI_DriverShield_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverShield_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverShield_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverShield_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return SDL_JOYSTICK_CAP_RUMBLE;
+ }
+ 
+-static bool HIDAPI_DriverShield_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverShield_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverShield_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *data, int size)
++static bool HIDAPI_DriverShield_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *data, int size)
+ {
+     const Uint8 *data_bytes = (const Uint8 *)data;
+ 
+@@ -290,7 +290,7 @@
+     }
+ }
+ 
+-static bool HIDAPI_DriverShield_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverShield_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -377,7 +377,7 @@
+ #undef clamp
+ #define clamp(val, min, max) (((val) > (max)) ? (max) : (((val) < (min)) ? (min) : (val)))
+ 
+-static void HIDAPI_DriverShield_HandleTouchPacketV103(SDL_Joystick *joystick, SDL_DriverShield_Context *, const Uint8 *data, int)
++static void HIDAPI_DriverShield_HandleTouchPacketV103(SDL_Joystick *joystick, [[maybe_unused]] SDL_DriverShield_Context *ctx, const Uint8 *data, [[maybe_unused]] int size)
+ {
+     bool touchpad_down;
+     float touchpad_x, touchpad_y;
+@@ -563,11 +563,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverShield_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_DriverShield_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverShield_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_DriverShield_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_sinput.c
+@@ -688,12 +688,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverSInput_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverSInput_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverSInput_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverSInput_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverSInput_Context *ctx = (SDL_DriverSInput_Context *)device->context;
+ 
+@@ -768,7 +768,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSInput_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverSInput_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+ 
+     SDL_DriverSInput_Context *ctx = (SDL_DriverSInput_Context *)device->context;
+@@ -792,12 +792,12 @@
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSInput_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSInput_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverSInput_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverSInput_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverSInput_Context *ctx = (SDL_DriverSInput_Context *)device->context;
+ 
+@@ -817,7 +817,7 @@
+     return caps;
+ }
+ 
+-static bool HIDAPI_DriverSInput_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint8 red, Uint8 green, Uint8 blue)
++static bool HIDAPI_DriverSInput_SetJoystickLED(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
+ {
+     SDL_DriverSInput_Context *ctx = (SDL_DriverSInput_Context *)device->context;
+ 
+@@ -835,12 +835,12 @@
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSInput_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverSInput_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSInput_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverSInput_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverSInput_Context *ctx = (SDL_DriverSInput_Context *)device->context;
+ 
+@@ -1095,11 +1095,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverSInput_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_DriverSInput_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverSInput_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_DriverSInput_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_stadia.c
+@@ -88,12 +88,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverStadia_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverStadia_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverStadia_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverStadia_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -113,7 +113,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverStadia_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverStadia_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverStadia_Context *ctx = (SDL_DriverStadia_Context *)device->context;
+ 
+@@ -135,12 +135,12 @@
+     }
+ }
+ 
+-static bool HIDAPI_DriverStadia_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverStadia_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverStadia_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverStadia_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverStadia_Context *ctx = (SDL_DriverStadia_Context *)device->context;
+     Uint32 caps = 0;
+@@ -151,17 +151,17 @@
+     return caps;
+ }
+ 
+-static bool HIDAPI_DriverStadia_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverStadia_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverStadia_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverStadia_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverStadia_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverStadia_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -289,11 +289,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverStadia_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_DriverStadia_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverStadia_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_DriverStadia_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam.c
+@@ -831,7 +831,7 @@
+ //---------------------------------------------------------------------------
+ // Update Steam Controller state from a BLE data packet, returns true if it parsed data
+ //---------------------------------------------------------------------------
+-static bool UpdateBLESteamControllerState(const uint8_t *pData, int, SteamControllerStateInternal_t *pState)
++static bool UpdateBLESteamControllerState(const uint8_t *pData, [[maybe_unused]] int nDataSize, SteamControllerStateInternal_t *pState)
+ {
+     int nLeftPadX;
+     int nLeftPadY;
+@@ -1110,7 +1110,7 @@
+     CommitPairing(ctx->device);
+ }
+ 
+-static void SDLCALL SDL_PairingEnabledHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PairingEnabledHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverSteam_Context *ctx = (SDL_DriverSteam_Context *)userdata;
+     bool enabled = SDL_GetStringBoolean(hint, false);
+@@ -1192,12 +1192,12 @@
+     }
+ }
+ 
+-static int HIDAPI_DriverSteam_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverSteam_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverSteam_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverSteam_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -1216,7 +1216,7 @@
+     return true;
+ }
+ 
+-static void SDLCALL SDL_HomeLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_HomeLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverSteam_Context *ctx = (SDL_DriverSteam_Context *)userdata;
+ 
+@@ -1277,30 +1277,30 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSteam_RumbleJoystick(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSteam_RumbleJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 low_frequency_rumble, [[maybe_unused]] Uint16 high_frequency_rumble)
+ {
+     // You should use the full Steam Input API for rumble support
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteam_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSteam_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverSteam_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverSteam_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     // You should use the full Steam Input API for extended capabilities
+     return 0;
+ }
+ 
+-static bool HIDAPI_DriverSteam_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverSteam_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     // You should use the full Steam Input API for LED support
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteam_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *data, int size)
++static bool HIDAPI_DriverSteam_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *data, int size)
+ {
+     if (size == 65) {
+         if (SetFeatureReport(device, data, size) < 0) {
+@@ -1311,7 +1311,7 @@
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteam_SetSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverSteam_SetSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverSteam_Context *ctx = (SDL_DriverSteam_Context *)device->context;
+     unsigned char buf[65];
+@@ -1497,7 +1497,7 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverSteam_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverSteam_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverSteam_Context *ctx = (SDL_DriverSteam_Context *)device->context;
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_hori.c
+@@ -94,12 +94,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverSteamHori_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverSteamHori_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverSteamHori_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverSteamHori_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -136,33 +136,33 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSteamHori_RumbleJoystick(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSteamHori_RumbleJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 low_frequency_rumble, [[maybe_unused]] Uint16 high_frequency_rumble)
+ {
+     // Device doesn't support rumble
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamHori_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSteamHori_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverSteamHori_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverSteamHori_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return 0;
+ }
+ 
+-static bool HIDAPI_DriverSteamHori_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverSteamHori_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamHori_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverSteamHori_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamHori_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverSteamHori_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return true;
+ }
+@@ -389,11 +389,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverSteamHori_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_DriverSteamHori_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverSteamHori_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_DriverSteamHori_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_triton.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_triton.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_triton.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steam_triton.c
+@@ -361,7 +361,7 @@
+     }
+ }
+ 
+-static void HIDAPI_DriverSteamTriton_HandleBatteryStatus(SDL_HIDAPI_Device *,
++static void HIDAPI_DriverSteamTriton_HandleBatteryStatus([[maybe_unused]] SDL_HIDAPI_Device *device,
+                                                          SDL_Joystick *joystick,
+                                                          TritonBatteryStatus_t *pTritonBatteryStatus)
+ {
+@@ -440,16 +440,16 @@
+ }
+ 
+ static bool HIDAPI_DriverSteamTriton_IsSupportedDevice(
+-    SDL_HIDAPI_Device *,
+-    const char *,
+-    SDL_GamepadType,
++    [[maybe_unused]] SDL_HIDAPI_Device *device,
++    [[maybe_unused]] const char *name,
++    [[maybe_unused]] SDL_GamepadType type,
+     Uint16 vendor_id,
+     Uint16 product_id,
+-    Uint16,
++    [[maybe_unused]] Uint16 version,
+     int interface_number,
+-    int,
+-    int,
+-    int)
++    [[maybe_unused]] int interface_class,
++    [[maybe_unused]] int interface_subclass,
++    [[maybe_unused]] int interface_protocol)
+ {
+ 
+     if (IsProteusDongle(product_id)) {
+@@ -484,12 +484,12 @@
+     return HIDAPI_DriverSteamTriton_SetControllerConnected(device, true);
+ }
+ 
+-static int HIDAPI_DriverSteamTriton_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverSteamTriton_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverSteamTriton_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverSteamTriton_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -580,7 +580,7 @@
+     }
+ }
+ 
+-static bool HIDAPI_DriverSteamTriton_OpenJoystick(SDL_HIDAPI_Device *, SDL_Joystick *joystick)
++static bool HIDAPI_DriverSteamTriton_OpenJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, SDL_Joystick *joystick)
+ {
+     float update_rate_in_hz = 1000000.0f / TRITON_SENSOR_UPDATE_INTERVAL_US;
+ 
+@@ -600,7 +600,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSteamTriton_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverSteamTriton_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverSteamTriton_Context *ctx = (SDL_DriverSteamTriton_Context *)device->context;
+
+@@ -625,22 +625,22 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSteamTriton_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSteamTriton_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverSteamTriton_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverSteamTriton_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return SDL_JOYSTICK_CAP_RUMBLE;
+ }
+ 
+-static bool HIDAPI_DriverSteamTriton_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverSteamTriton_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamTriton_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *data, int size)
++static bool HIDAPI_DriverSteamTriton_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *data, int size)
+ {
+     if (size == HID_FEATURE_REPORT_BYTES) {
+         int rc = SDL_hid_send_feature_report(device->dev, data, size);
+@@ -652,7 +652,7 @@
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamTriton_SetSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverSteamTriton_SetSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverSteamTriton_Context *ctx = (SDL_DriverSteamTriton_Context *)device->context;
+     int rc;
+@@ -678,12 +678,12 @@
+     return true;
+ }
+ 
+-static void HIDAPI_DriverSteamTriton_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
++static void HIDAPI_DriverSteamTriton_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     // Lizard mode id automatically re-enabled by watchdog. Nothing to do here.
+ }
+ 
+-static void HIDAPI_DriverSteamTriton_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverSteamTriton_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steamdeck.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steamdeck.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steamdeck.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_steamdeck.c
+@@ -307,16 +307,16 @@
+ }
+ 
+ static bool HIDAPI_DriverSteamDeck_IsSupportedDevice(
+-    SDL_HIDAPI_Device *,
+-    const char *,
+-    SDL_GamepadType,
++    [[maybe_unused]] SDL_HIDAPI_Device *device,
++    [[maybe_unused]] const char *name,
++    [[maybe_unused]] SDL_GamepadType type,
+     Uint16 vendor_id,
+     Uint16 product_id,
+-    Uint16,
+-    int,
+-    int,
+-    int,
+-    int)
++    [[maybe_unused]] Uint16 version,
++    [[maybe_unused]] int interface_number,
++    [[maybe_unused]] int interface_class,
++    [[maybe_unused]] int interface_subclass,
++    [[maybe_unused]] int interface_protocol)
+ {
+     return SDL_IsJoystickSteamDeck(vendor_id, product_id);
+ }
+@@ -352,12 +352,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverSteamDeck_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverSteamDeck_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverSteamDeck_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverSteamDeck_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -425,7 +425,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSteamDeck_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverSteamDeck_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     int rc;
+     Uint8 buffer[HID_FEATURE_REPORT_BYTES + 1] = { 0 };
+@@ -445,38 +445,38 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSteamDeck_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSteamDeck_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverSteamDeck_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverSteamDeck_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return SDL_JOYSTICK_CAP_RUMBLE;
+ }
+ 
+-static bool HIDAPI_DriverSteamDeck_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverSteamDeck_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamDeck_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverSteamDeck_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSteamDeck_SetSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverSteamDeck_SetSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     // On steam deck, sensors are enabled by default. Nothing to do here.
+     return true;
+ }
+ 
+-static void HIDAPI_DriverSteamDeck_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
++static void HIDAPI_DriverSteamDeck_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     // Lizard mode id automatically re-enabled by watchdog. Nothing to do here.
+ }
+ 
+-static void HIDAPI_DriverSteamDeck_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverSteamDeck_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_switch.c
+@@ -770,7 +770,7 @@
+     return WriteSubcommandAsync(ctx, k_eSwitchSubcommandIDs_SetHomeLight, rgucBuffer, sizeof(rgucBuffer));
+ }
+ 
+-static void SDLCALL SDL_HomeLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_HomeLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)userdata;
+ 
+@@ -804,7 +804,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)userdata;
+     bool bPlayerLights = SDL_GetStringBoolean(hint, true);
+@@ -956,7 +956,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_EnhancedReportsChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_EnhancedReportsChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)userdata;
+ 
+@@ -1604,12 +1604,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverSwitch_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverSwitch_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverSwitch_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverSwitch_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+ 
+@@ -1783,7 +1783,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverSwitch_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverSwitch_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+ 
+@@ -1831,12 +1831,12 @@
+     return HIDAPI_DriverSwitch_ActuallyRumbleJoystick(ctx, low_frequency_rumble, high_frequency_rumble);
+ }
+ 
+-static bool HIDAPI_DriverSwitch_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverSwitch_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverSwitch_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverSwitch_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+     Uint32 result = 0;
+@@ -1862,7 +1862,7 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverSwitch_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint8 red, Uint8 green, Uint8 blue)
++static bool HIDAPI_DriverSwitch_SetJoystickLED(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+ 
+@@ -1878,7 +1878,7 @@
+     return SetHomeLED(ctx, (Uint8)value);
+ }
+ 
+-static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *data, int size)
++static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *data, int size)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+ 
+@@ -1920,7 +1920,7 @@
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverSwitch_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverSwitch_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+ 
+@@ -2880,7 +2880,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverSwitch_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverSwitch_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
+ 
+@@ -2914,7 +2914,7 @@
+     ctx->m_bEnhancedModeAvailable = false;
+ }
+ 
+-static void HIDAPI_DriverSwitch_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverSwitch_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_wii.c
+@@ -664,7 +664,7 @@
+     WriteOutput(ctx, data, sizeof(data), false);
+ }
+ 
+-static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverWii_Context *ctx = (SDL_DriverWii_Context *)userdata;
+     bool bPlayerLights = SDL_GetStringBoolean(hint, true);
+@@ -754,12 +754,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverWii_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverWii_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverWii_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverWii_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverWii_Context *ctx = (SDL_DriverWii_Context *)device->context;
+ 
+@@ -823,7 +823,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverWii_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverWii_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverWii_Context *ctx = (SDL_DriverWii_Context *)device->context;
+     bool active = (low_frequency_rumble || high_frequency_rumble);
+@@ -840,27 +840,27 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverWii_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverWii_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverWii_GetJoystickCapabilities(SDL_HIDAPI_Device *, SDL_Joystick *)
++static Uint32 HIDAPI_DriverWii_GetJoystickCapabilities([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     return SDL_JOYSTICK_CAP_RUMBLE;
+ }
+ 
+-static bool HIDAPI_DriverWii_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverWii_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverWii_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverWii_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverWii_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool enabled)
++static bool HIDAPI_DriverWii_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, bool enabled)
+ {
+     SDL_DriverWii_Context *ctx = (SDL_DriverWii_Context *)device->context;
+ 
+@@ -1608,7 +1608,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverWii_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverWii_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverWii_Context *ctx = (SDL_DriverWii_Context *)device->context;
+ 
+@@ -1618,7 +1618,7 @@
+     ctx->joystick = NULL;
+ }
+ 
+-static void HIDAPI_DriverWii_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverWii_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360.c
+@@ -151,7 +151,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverXbox360_Context *ctx = (SDL_DriverXbox360_Context *)userdata;
+     bool player_lights = SDL_GetStringBoolean(hint, true);
+@@ -192,12 +192,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverXbox360_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverXbox360_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverXbox360_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverXbox360_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverXbox360_Context *ctx = (SDL_DriverXbox360_Context *)device->context;
+ 
+@@ -235,7 +235,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverXbox360_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverXbox360_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+ #ifdef SDL_PLATFORM_MACOS
+     if (((SDL_DriverXbox360_Context *)device->context)->controlled_by_360controller) {
+@@ -261,12 +261,12 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverXbox360_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverXbox360_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverXbox360_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverXbox360_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverXbox360_Context *ctx = (SDL_DriverXbox360_Context *)device->context;
+     Uint32 result = SDL_JOYSTICK_CAP_RUMBLE;
+@@ -277,17 +277,17 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverXbox360_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverXbox360_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverXbox360_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverXbox360_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverXbox360_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverXbox360_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -393,7 +393,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverXbox360_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverXbox360_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverXbox360_Context *ctx = (SDL_DriverXbox360_Context *)device->context;
+ 
+@@ -403,7 +403,7 @@
+     ctx->joystick = NULL;
+ }
+ 
+-static void HIDAPI_DriverXbox360_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverXbox360_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360w.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360w.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360w.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xbox360w.c
+@@ -61,7 +61,7 @@
+                               SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_XBOX_360, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_XBOX, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_HIDAPI_DEFAULT))));
+ }
+ 
+-static bool HIDAPI_DriverXbox360W_IsSupportedDevice(SDL_HIDAPI_Device *, const char *, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, Uint16, int, int, int, int interface_protocol)
++static bool HIDAPI_DriverXbox360W_IsSupportedDevice([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] const char *name, SDL_GamepadType type, Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] int interface_number, [[maybe_unused]] int interface_class, [[maybe_unused]] int interface_subclass, int interface_protocol)
+ {
+     const int XB360W_IFACE_PROTOCOL = 129; // Wireless
+ 
+@@ -94,7 +94,7 @@
+     }
+ }
+ 
+-static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_PlayerLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverXbox360W_Context *ctx = (SDL_DriverXbox360W_Context *)userdata;
+     bool player_lights = SDL_GetStringBoolean(hint, true);
+@@ -140,12 +140,12 @@
+     return true;
+ }
+ 
+-static int HIDAPI_DriverXbox360W_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverXbox360W_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverXbox360W_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, SDL_JoystickID, int player_index)
++static void HIDAPI_DriverXbox360W_SetDevicePlayerIndex(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, int player_index)
+ {
+     SDL_DriverXbox360W_Context *ctx = (SDL_DriverXbox360W_Context *)device->context;
+ 
+@@ -183,7 +183,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverXbox360W_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverXbox360W_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     Uint8 rumble_packet[] = { 0x00, 0x01, 0x0f, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+ 
+@@ -196,12 +196,12 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverXbox360W_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverXbox360W_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverXbox360W_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverXbox360W_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverXbox360W_Context *ctx = (SDL_DriverXbox360W_Context *)device->context;
+     Uint32 result = SDL_JOYSTICK_CAP_RUMBLE;
+@@ -212,22 +212,22 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverXbox360W_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverXbox360W_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverXbox360W_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverXbox360W_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverXbox360W_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverXbox360W_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static void HIDAPI_DriverXbox360W_HandleStatePacket(SDL_Joystick *joystick, SDL_hid_device *, SDL_DriverXbox360W_Context *ctx, Uint8 *data, int size)
++static void HIDAPI_DriverXbox360W_HandleStatePacket(SDL_Joystick *joystick, [[maybe_unused]] SDL_hid_device *dev, SDL_DriverXbox360W_Context *ctx, Uint8 *data, int size)
+ {
+     Sint16 axis;
+     const bool invert_y_axes = true;
+@@ -349,7 +349,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverXbox360W_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverXbox360W_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverXbox360W_Context *ctx = (SDL_DriverXbox360W_Context *)device->context;
+ 
+@@ -357,7 +357,7 @@
+                         SDL_PlayerLEDHintChanged, ctx);
+ }
+ 
+-static void HIDAPI_DriverXbox360W_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverXbox360W_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_xboxone.c
+@@ -162,7 +162,7 @@
+     return SDL_IsJoystickXboxOneElite(vendor_id, product_id);
+ }
+ 
+-static bool ControllerHasTriggerRumble(Uint16 vendor_id, Uint16)
++static bool ControllerHasTriggerRumble(Uint16 vendor_id, [[maybe_unused]] Uint16 product_id)
+ {
+     // All the Microsoft Xbox One controllers have trigger rumble
+     if (vendor_id == USB_VENDOR_MICROSOFT) {
+@@ -208,7 +208,7 @@
+     SDL_HIDAPI_SendRumble(ctx->device, led_packet, sizeof(led_packet));
+ }
+ 
+-static void SDLCALL SDL_HomeLEDHintChanged(void *userdata, const char *, const char *, const char *hint)
++static void SDLCALL SDL_HomeLEDHintChanged(void *userdata, [[maybe_unused]] const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     SDL_DriverXboxOne_Context *ctx = (SDL_DriverXboxOne_Context *)userdata;
+ 
+@@ -271,7 +271,7 @@
+ }
+ #endif
+ 
+-static bool ControllerSendsAnnouncement(Uint16 vendor_id, Uint16)
++static bool ControllerSendsAnnouncement(Uint16 vendor_id, [[maybe_unused]] Uint16 product_id)
+ {
+     // The PDP Rock Candy (PID 0x0246) and PowerA Fusion Pro 4 (PID 0x400b)
+     // don't send the announce packet on Linux for some reason.
+@@ -484,12 +484,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverXboxOne_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverXboxOne_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverXboxOne_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverXboxOne_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -590,7 +590,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverXboxOne_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverXboxOne_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     SDL_DriverXboxOne_Context *ctx = (SDL_DriverXboxOne_Context *)device->context;
+ 
+@@ -602,7 +602,7 @@
+     return HIDAPI_DriverXboxOne_UpdateRumble(ctx);
+ }
+ 
+-static bool HIDAPI_DriverXboxOne_RumbleJoystickTriggers(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 left_rumble, Uint16 right_rumble)
++static bool HIDAPI_DriverXboxOne_RumbleJoystickTriggers(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble)
+ {
+     SDL_DriverXboxOne_Context *ctx = (SDL_DriverXboxOne_Context *)device->context;
+ 
+@@ -618,7 +618,7 @@
+     return HIDAPI_DriverXboxOne_UpdateRumble(ctx);
+ }
+ 
+-static Uint32 HIDAPI_DriverXboxOne_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverXboxOne_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverXboxOne_Context *ctx = (SDL_DriverXboxOne_Context *)device->context;
+     Uint32 result = 0;
+@@ -635,7 +635,7 @@
+     return result;
+ }
+ 
+-static bool HIDAPI_DriverXboxOne_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint8 red, Uint8 green, Uint8 blue)
++static bool HIDAPI_DriverXboxOne_SetJoystickLED(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
+ {
+     SDL_DriverXboxOne_Context *ctx = (SDL_DriverXboxOne_Context *)device->context;
+ 
+@@ -656,12 +656,12 @@
+     }
+ }
+ 
+-static bool HIDAPI_DriverXboxOne_SendJoystickEffect(SDL_HIDAPI_Device *, SDL_Joystick *, const void *, int)
++static bool HIDAPI_DriverXboxOne_SendJoystickEffect([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverXboxOne_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *, SDL_Joystick *, bool)
++static bool HIDAPI_DriverXboxOne_SetJoystickSensorsEnabled([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -1235,14 +1235,14 @@
+     ctx->has_unmapped_state = false;
+ }
+ 
+-static void HIDAPI_DriverXboxOne_HandleStatusPacket(SDL_DriverXboxOne_Context *ctx, const Uint8 *, int)
++static void HIDAPI_DriverXboxOne_HandleStatusPacket(SDL_DriverXboxOne_Context *ctx, [[maybe_unused]] const Uint8 *data, [[maybe_unused]] int size)
+ {
+     if (ctx->init_state < XBOX_ONE_INIT_STATE_COMPLETE) {
+         SetInitState(ctx, XBOX_ONE_INIT_STATE_COMPLETE);
+     }
+ }
+ 
+-static void HIDAPI_DriverXboxOne_HandleModePacket(SDL_Joystick *joystick, SDL_DriverXboxOne_Context *, const Uint8 *data, int)
++static void HIDAPI_DriverXboxOne_HandleModePacket(SDL_Joystick *joystick, [[maybe_unused]] SDL_DriverXboxOne_Context *ctx, const Uint8 *data, [[maybe_unused]] int size)
+ {
+     Uint64 timestamp = SDL_GetTicksNS();
+ 
+@@ -1252,7 +1252,7 @@
+ /*
+  * Xbox One S with firmware 3.1.1221 uses a 16 byte packet and the GUIDE button in a separate packet
+  */
+-static void HIDAPI_DriverXboxOneBluetooth_HandleButtons16(Uint64 timestamp, SDL_Joystick *joystick, SDL_DriverXboxOne_Context *ctx, const Uint8 *data, int)
++static void HIDAPI_DriverXboxOneBluetooth_HandleButtons16(Uint64 timestamp, SDL_Joystick *joystick, SDL_DriverXboxOne_Context *ctx, const Uint8 *data, [[maybe_unused]] int size)
+ {
+     if (ctx->last_state[14] != data[14]) {
+         SDL_SendJoystickButton(timestamp, joystick, SDL_GAMEPAD_BUTTON_SOUTH, ((data[14] & 0x01) != 0));
+@@ -1446,7 +1446,7 @@
+     SDL_memcpy(ctx->last_state, data, SDL_min((size_t)size, sizeof(ctx->last_state)));
+ }
+ 
+-static void HIDAPI_DriverXboxOneBluetooth_HandleGuidePacket(SDL_Joystick *joystick, SDL_DriverXboxOne_Context *ctx, const Uint8 *data, int)
++static void HIDAPI_DriverXboxOneBluetooth_HandleGuidePacket(SDL_Joystick *joystick, SDL_DriverXboxOne_Context *ctx, const Uint8 *data, [[maybe_unused]] int size)
+ {
+     Uint64 timestamp = SDL_GetTicksNS();
+ 
+@@ -1454,12 +1454,12 @@
+     SDL_SendJoystickButton(timestamp, joystick, SDL_GAMEPAD_BUTTON_GUIDE, ((data[1] & 0x01) != 0));
+ }
+ 
+-static void HIDAPI_DriverXboxOneBluetooth_HandleBatteryPacket(SDL_Joystick *joystick, SDL_DriverXboxOne_Context *, const Uint8 *data, int)
++static void HIDAPI_DriverXboxOneBluetooth_HandleBatteryPacket(SDL_Joystick *joystick, [[maybe_unused]] SDL_DriverXboxOne_Context *ctx, const Uint8 *data, [[maybe_unused]] int size)
+ {
+     HIDAPI_DriverXboxOne_HandleBatteryState(joystick, data[1]);
+ }
+ 
+-static void HIDAPI_DriverXboxOne_HandleSerialIDPacket(SDL_DriverXboxOne_Context *ctx, const Uint8 *data, int)
++static void HIDAPI_DriverXboxOne_HandleSerialIDPacket(SDL_DriverXboxOne_Context *ctx, const Uint8 *data, [[maybe_unused]] int size)
+ {
+     char serial[29];
+     int i;
+@@ -2004,7 +2004,7 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverXboxOne_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static void HIDAPI_DriverXboxOne_CloseJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     SDL_DriverXboxOne_Context *ctx = (SDL_DriverXboxOne_Context *)device->context;
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapi_zuiki.c
+@@ -160,12 +160,12 @@
+     return HIDAPI_JoystickConnected(device, NULL);
+ }
+ 
+-static int HIDAPI_DriverZUIKI_GetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID)
++static int HIDAPI_DriverZUIKI_GetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id)
+ {
+     return -1;
+ }
+ 
+-static void HIDAPI_DriverZUIKI_SetDevicePlayerIndex(SDL_HIDAPI_Device *, SDL_JoystickID, int)
++static void HIDAPI_DriverZUIKI_SetDevicePlayerIndex([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID instance_id, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -192,7 +192,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverZUIKI_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++static bool HIDAPI_DriverZUIKI_RumbleJoystick(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+     Uint8 rumble_packet[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+     rumble_packet[4] = low_frequency_rumble >> 8;
+@@ -203,12 +203,12 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverZUIKI_RumbleJoystickTriggers(SDL_HIDAPI_Device *, SDL_Joystick *, Uint16, Uint16)
++static bool HIDAPI_DriverZUIKI_RumbleJoystickTriggers([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static Uint32 HIDAPI_DriverZUIKI_GetJoystickCapabilities(SDL_HIDAPI_Device *device, SDL_Joystick *)
++static Uint32 HIDAPI_DriverZUIKI_GetJoystickCapabilities(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
+ {
+     Uint32 caps = 0;
+     if (device->product_id != USB_PRODUCT_ZUIKI_EVOTOP_AXIS_DINPUT) {
+@@ -217,12 +217,12 @@
+     return caps;
+ }
+ 
+-static bool HIDAPI_DriverZUIKI_SetJoystickLED(SDL_HIDAPI_Device *, SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool HIDAPI_DriverZUIKI_SetJoystickLED([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool HIDAPI_DriverZUIKI_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *, const void *data, int size)
++static bool HIDAPI_DriverZUIKI_SendJoystickEffect(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, const void *data, int size)
+ {
+     if (SDL_HIDAPI_SendRumble(device, data, size) != size) {
+         return SDL_SetError("Couldn't send rumble packet");
+@@ -230,7 +230,7 @@
+     return true;
+ }
+ 
+-static bool HIDAPI_DriverZUIKI_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *, bool)
++static bool HIDAPI_DriverZUIKI_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     SDL_DriverZUIKI_Context *ctx = (SDL_DriverZUIKI_Context *)device->context;
+     if (ctx->sensors_supported) {
+@@ -472,11 +472,11 @@
+     return (size >= 0);
+ }
+ 
+-static void HIDAPI_DriverZUIKI_CloseJoystick(SDL_HIDAPI_Device *, SDL_Joystick *)
+-{
+-}
+-
+-static void HIDAPI_DriverZUIKI_FreeDevice(SDL_HIDAPI_Device *)
++static void HIDAPI_DriverZUIKI_CloseJoystick([[maybe_unused]] SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_Joystick *joystick)
++{
++}
++
++static void HIDAPI_DriverZUIKI_FreeDevice([[maybe_unused]] SDL_HIDAPI_Device *device)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/joystick/hidapi/SDL_hidapijoystick.c b/thirdparty/sdl/joystick/hidapi/SDL_hidapijoystick.c
+--- a/thirdparty/sdl/joystick/hidapi/SDL_hidapijoystick.c
++++ b/thirdparty/sdl/joystick/hidapi/SDL_hidapijoystick.c
+@@ -559,7 +559,7 @@
+     } while (removed);
+ }
+ 
+-static void SDLCALL SDL_HIDAPIDriverHintChanged(void *, const char *name, const char *, const char *hint)
++static void SDLCALL SDL_HIDAPIDriverHintChanged([[maybe_unused]] void *userdata, const char *name, [[maybe_unused]] const char *oldValue, const char *hint)
+ {
+     if (SDL_strcmp(name, SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS) == 0) {
+         SDL_HIDAPI_combine_joycons = SDL_GetStringBoolean(hint, true);
+@@ -629,7 +629,7 @@
+     return false;
+ }
+ 
+-static bool HIDAPI_JoystickInstanceIsUnique(SDL_HIDAPI_Device *device, SDL_JoystickID)
++static bool HIDAPI_JoystickInstanceIsUnique(SDL_HIDAPI_Device *device, [[maybe_unused]] SDL_JoystickID joystickID)
+ {
+     if (device->parent && device->num_joysticks == 1 && device->parent->num_joysticks == 1 &&
+         device->joysticks[0] == device->parent->joysticks[0]) {
+@@ -1687,7 +1687,7 @@
+     return result;
+ }
+ 
+-static void HIDAPI_JoystickUpdate(SDL_Joystick *)
++static void HIDAPI_JoystickUpdate([[maybe_unused]] SDL_Joystick *joystick)
+ {
+     // This is handled in SDL_HIDAPI_UpdateDevices()
+ }
+@@ -1756,7 +1756,7 @@
+     initialized = false;
+ }
+ 
+-static bool HIDAPI_JoystickGetGamepadMapping(int, SDL_GamepadMapping *)
++static bool HIDAPI_JoystickGetGamepadMapping([[maybe_unused]] int device_index, [[maybe_unused]] SDL_GamepadMapping *out)
+ {
+     return false;
+ }
+diff --git a/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c b/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c
+--- a/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c
++++ b/thirdparty/sdl/joystick/linux/SDL_sysjoystick.c
+@@ -988,7 +988,7 @@
+     HandlePendingRemovals();
+ }
+ 
+-static bool LINUX_JoystickIsDevicePresent(Uint16, Uint16, Uint16, const char *)
++static bool LINUX_JoystickIsDevicePresent([[maybe_unused]] Uint16 vendor_id, [[maybe_unused]] Uint16 product_id, [[maybe_unused]] Uint16 version, [[maybe_unused]] const char *name)
+ {
+     // We don't override any other drivers
+     return false;
+@@ -1139,12 +1139,12 @@
+     return GetJoystickByDevIndex(device_index)->steam_virtual_gamepad_slot;
+ }
+ 
+-static int LINUX_JoystickGetDevicePlayerIndex(int)
++static int LINUX_JoystickGetDevicePlayerIndex([[maybe_unused]] int device_index)
+ {
+     return -1;
+ }
+ 
+-static void LINUX_JoystickSetDevicePlayerIndex(int, int)
++static void LINUX_JoystickSetDevicePlayerIndex([[maybe_unused]] int device_index, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -1682,17 +1682,17 @@
+     return true;
+ }
+ 
+-static bool LINUX_JoystickRumbleTriggers(SDL_Joystick *, Uint16, Uint16)
++static bool LINUX_JoystickRumbleTriggers([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool LINUX_JoystickSetLED(SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool LINUX_JoystickSetLED([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool LINUX_JoystickSendEffect(SDL_Joystick *, const void *, int)
++static bool LINUX_JoystickSendEffect([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+diff --git a/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
+--- a/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
+@@ -574,7 +574,7 @@
+ #undef CHECK
+ }
+ 
+-bool SDL_DINPUT_JoystickPresent(Uint16 vendor_id, Uint16 product_id, Uint16)
++bool SDL_DINPUT_JoystickPresent(Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version_number)
+ {
+     Joystick_PresentData data;
+ 
+diff --git a/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
+--- a/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_rawinputjoystick.c
+@@ -966,7 +966,7 @@
+ #undef CHECK
+ }
+ 
+-static void RAWINPUT_DelDevice(SDL_RAWINPUT_Device *device, bool)
++static void RAWINPUT_DelDevice(SDL_RAWINPUT_Device *device, [[maybe_unused]] bool send_event)
+ {
+     SDL_RAWINPUT_Device *curr, *last;
+     for (curr = SDL_RAWINPUT_devices, last = NULL; curr; last = curr, curr = curr->next) {
+@@ -1135,7 +1135,7 @@
+     RAWINPUT_PostUpdate();
+ }
+ 
+-static bool RAWINPUT_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16, const char *name)
++static bool RAWINPUT_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, [[maybe_unused]] Uint16 version, const char *name)
+ {
+     SDL_RAWINPUT_Device *device;
+ 
+@@ -1199,12 +1199,12 @@
+     return RAWINPUT_GetDeviceByIndex(device_index)->steam_virtual_gamepad_slot;
+ }
+ 
+-static int RAWINPUT_JoystickGetDevicePlayerIndex(int)
++static int RAWINPUT_JoystickGetDevicePlayerIndex([[maybe_unused]] int device_index)
+ {
+     return false;
+ }
+ 
+-static void RAWINPUT_JoystickSetDevicePlayerIndex(int, int)
++static void RAWINPUT_JoystickSetDevicePlayerIndex([[maybe_unused]] int device_index, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -1518,17 +1518,17 @@
+ #endif
+ }
+ 
+-static bool RAWINPUT_JoystickSetLED(SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool RAWINPUT_JoystickSetLED([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool RAWINPUT_JoystickSendEffect(SDL_Joystick *, const void *, int)
++static bool RAWINPUT_JoystickSendEffect([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool RAWINPUT_JoystickSetSensorsEnabled(SDL_Joystick *, bool)
++static bool RAWINPUT_JoystickSetSensorsEnabled([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -2206,7 +2206,7 @@
+     SDL_RAWINPUT_inited = false;
+ }
+ 
+-static bool RAWINPUT_JoystickGetGamepadMapping(int, SDL_GamepadMapping *)
++static bool RAWINPUT_JoystickGetGamepadMapping([[maybe_unused]] int device_index, [[maybe_unused]] SDL_GamepadMapping *out)
+ {
+     return false;
+ }
+diff --git a/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c b/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c
+--- a/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_windowsjoystick.c
+@@ -220,7 +220,7 @@
+ #endif
+ 
+ // Function/thread to scan the system for joysticks.
+-static int SDLCALL SDL_JoystickThread(void *)
++static int SDLCALL SDL_JoystickThread([[maybe_unused]] void *_data)
+ {
+ #ifdef SDL_JOYSTICK_XINPUT
+     bool bOpenedXInputDevices[XUSER_MAX_COUNT];
+@@ -451,7 +451,7 @@
+     }
+ }
+ 
+-static bool WINDOWS_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *)
++static bool WINDOWS_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, [[maybe_unused]] const char *name)
+ {
+     if (SDL_DINPUT_JoystickPresent(vendor_id, product_id, version)) {
+         return true;
+@@ -520,7 +520,7 @@
+ #endif
+ }
+ 
+-static void WINDOWS_JoystickSetDevicePlayerIndex(int, int)
++static void WINDOWS_JoystickSetDevicePlayerIndex([[maybe_unused]] int device_index, [[maybe_unused]] int player_index)
+ {
+ }
+ 
+@@ -589,22 +589,22 @@
+     return SDL_DINPUT_JoystickRumble(joystick, low_frequency_rumble, high_frequency_rumble);
+ }
+ 
+-static bool WINDOWS_JoystickRumbleTriggers(SDL_Joystick *, Uint16, Uint16)
++static bool WINDOWS_JoystickRumbleTriggers([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint16 left_rumble, [[maybe_unused]] Uint16 right_rumble)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool WINDOWS_JoystickSetLED(SDL_Joystick *, Uint8, Uint8, Uint8)
++static bool WINDOWS_JoystickSetLED([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] Uint8 red, [[maybe_unused]] Uint8 green, [[maybe_unused]] Uint8 blue)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool WINDOWS_JoystickSendEffect(SDL_Joystick *, const void *, int)
++static bool WINDOWS_JoystickSendEffect([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] const void *data, [[maybe_unused]] int size)
+ {
+     return SDL_Unsupported();
+ }
+ 
+-static bool WINDOWS_JoystickSetSensorsEnabled(SDL_Joystick *, bool)
++static bool WINDOWS_JoystickSetSensorsEnabled([[maybe_unused]] SDL_Joystick *joystick, [[maybe_unused]] bool enabled)
+ {
+     return SDL_Unsupported();
+ }
+@@ -673,7 +673,7 @@
+     WIN_QuitDeviceNotification();
+ }
+ 
+-static bool WINDOWS_JoystickGetGamepadMapping(int, SDL_GamepadMapping *)
++static bool WINDOWS_JoystickGetGamepadMapping([[maybe_unused]] int device_index, [[maybe_unused]] SDL_GamepadMapping *out)
+ {
+     return false;
+ }
+diff --git a/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c b/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c
+--- a/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c
++++ b/thirdparty/sdl/joystick/windows/SDL_xinputjoystick.c
+@@ -413,7 +413,7 @@
+ #endif
+ }
+ 
+-void SDL_XINPUT_JoystickClose(SDL_Joystick *)
++void SDL_XINPUT_JoystickClose([[maybe_unused]] SDL_Joystick *joystick)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/sensor/windows/SDL_windowssensor.c b/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
+--- a/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
++++ b/thirdparty/sdl/sensor/windows/SDL_windowssensor.c
+@@ -74,17 +74,17 @@
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_AddRef(ISensorManagerEvents *)
++static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_AddRef([[maybe_unused]] ISensorManagerEvents *This)
+ {
+     return 1;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_Release(ISensorManagerEvents *)
++static ULONG STDMETHODCALLTYPE ISensorManagerEventsVtbl_Release([[maybe_unused]] ISensorManagerEvents *This)
+ {
+     return 1;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorManagerEventsVtbl_OnSensorEnter(ISensorManagerEvents *, ISensor *pSensor, SensorState)
++static HRESULT STDMETHODCALLTYPE ISensorManagerEventsVtbl_OnSensorEnter([[maybe_unused]] ISensorManagerEvents *This, ISensor *pSensor, [[maybe_unused]] SensorState state)
+ {
+     ConnectSensor(pSensor);
+     return S_OK;
+@@ -114,12 +114,12 @@
+     return E_NOINTERFACE;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_AddRef(ISensorEvents *)
++static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_AddRef([[maybe_unused]] ISensorEvents *This)
+ {
+     return 1;
+ }
+ 
+-static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_Release(ISensorEvents *)
++static ULONG STDMETHODCALLTYPE ISensorEventsVtbl_Release([[maybe_unused]] ISensorEvents *This)
+ {
+     return 1;
+ }
+@@ -140,7 +140,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnDataUpdated(ISensorEvents *, ISensor *pSensor, ISensorDataReport *pNewData)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnDataUpdated([[maybe_unused]] ISensorEvents *This, ISensor *pSensor, ISensorDataReport *pNewData)
+ {
+     int i;
+     Uint64 timestamp = SDL_GetTicksNS();
+@@ -227,7 +227,7 @@
+     return S_OK;
+ }
+ 
+-static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnLeave(ISensorEvents *, REFSENSOR_ID ID)
++static HRESULT STDMETHODCALLTYPE ISensorEventsVtbl_OnLeave([[maybe_unused]] ISensorEvents *This, REFSENSOR_ID ID)
+ {
+     int i;
+ 
+@@ -419,7 +419,7 @@
+     return SDL_sensors[device_index].type;
+ }
+ 
+-static int SDL_WINDOWS_SensorGetDeviceNonPortableType(int)
++static int SDL_WINDOWS_SensorGetDeviceNonPortableType([[maybe_unused]] int device_index)
+ {
+     return -1;
+ }
+@@ -435,7 +435,7 @@
+     return true;
+ }
+ 
+-static void SDL_WINDOWS_SensorUpdate(SDL_Sensor *)
++static void SDL_WINDOWS_SensorUpdate([[maybe_unused]] SDL_Sensor *sensor)
+ {
+ }
+ 
+diff --git a/thirdparty/sdl/stdlib/SDL_getenv.c b/thirdparty/sdl/stdlib/SDL_getenv.c
+--- a/thirdparty/sdl/stdlib/SDL_getenv.c
++++ b/thirdparty/sdl/stdlib/SDL_getenv.c
+@@ -185,7 +185,7 @@
+     size_t length;
+ } CountEnvStringsData;
+ 
+-static bool SDLCALL CountEnvStrings(void *userdata, const SDL_HashTable *, const void *key, const void *value)
++static bool SDLCALL CountEnvStrings(void *userdata, [[maybe_unused]] const SDL_HashTable *table, const void *key, const void *value)
+ {
+     CountEnvStringsData *data = (CountEnvStringsData *) userdata;
+     data->length += SDL_strlen((const char *) key) + 1 + SDL_strlen((const char *) value) + 1;
+@@ -200,7 +200,7 @@
+     size_t count;
+ } CopyEnvStringsData;
+ 
+-static bool SDLCALL CopyEnvStrings(void *userdata, const SDL_HashTable *, const void *vkey, const void *vvalue)
++static bool SDLCALL CopyEnvStrings(void *userdata, [[maybe_unused]] const SDL_HashTable *table, const void *vkey, const void *vvalue)
+ {
+     CopyEnvStringsData *data = (CopyEnvStringsData *) userdata;
+     const char *key = (const char *) vkey;
+diff --git a/thirdparty/sdl/stdlib/SDL_string.c b/thirdparty/sdl/stdlib/SDL_string.c
+--- a/thirdparty/sdl/stdlib/SDL_string.c
++++ b/thirdparty/sdl/stdlib/SDL_string.c
+@@ -288,7 +288,7 @@
+ }
+ 
+ #if (SDL_SIZEOF_WCHAR_T == 2)
+-static Uint32 StepUTF16(const Uint16 **_str, const size_t)
++static Uint32 StepUTF16(const Uint16 **_str, [[maybe_unused]] const size_t slen)
+ {
+     const Uint16 *str = *_str;
+     Uint32 cp = (Uint32) *(str++);
+diff --git a/thirdparty/sdl/thread/pthread/SDL_systhread.c b/thirdparty/sdl/thread/pthread/SDL_systhread.c
+--- a/thirdparty/sdl/thread/pthread/SDL_systhread.c
++++ b/thirdparty/sdl/thread/pthread/SDL_systhread.c
+@@ -82,8 +82,8 @@
+ static int (*ppthread_setname_np)(pthread_t, const char *) = NULL;
+ #endif
+ bool SDL_SYS_CreateThread(SDL_Thread *thread,
+-                          SDL_FunctionPointer,
+-                          SDL_FunctionPointer)
++                          [[maybe_unused]] SDL_FunctionPointer pfnBeginThread,
++                          [[maybe_unused]] SDL_FunctionPointer pfnEndThread)
+ {
+     pthread_attr_t type;
+ 
+diff --git a/thirdparty/sdl/timer/SDL_timer.c b/thirdparty/sdl/timer/SDL_timer.c
+--- a/thirdparty/sdl/timer/SDL_timer.c
++++ b/thirdparty/sdl/timer/SDL_timer.c
+@@ -574,7 +574,7 @@
+ #endif // HAVE_TIME_BEGIN_PERIOD
+ }
+ 
+-static void SDLCALL SDL_TimerResolutionChanged(void *, const char *, const char *oldValue, const char *hint)
++static void SDLCALL SDL_TimerResolutionChanged([[maybe_unused]] void *userdata, [[maybe_unused]] const char *name, const char *oldValue, const char *hint)
+ {
+     int period;
+ 

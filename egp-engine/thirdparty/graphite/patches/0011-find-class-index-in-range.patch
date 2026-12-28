@@ -1,0 +1,25 @@
+diff --git a/thirdparty/graphite/src/Silf.cpp b/thirdparty/graphite/src/Silf.cpp
+index 51a747362..4ba6a484e 100644
+--- a/thirdparty/graphite/src/Silf.cpp
++++ b/thirdparty/graphite/src/Silf.cpp
+@@ -288,14 +288,16 @@ uint16 Silf::findPseudo(uint32 uid) const
+ 
+ uint16 Silf::findClassIndex(uint16 cid, uint16 gid) const
+ {
+-    if (cid > m_nClass) return -1;
++    if (cid > m_nClass) return 0xFFFF;     // not found
+ 
+     const uint16 * cls = m_classData + m_classOffsets[cid];
+     if (cid < m_nLinear)        // output class being used for input, shouldn't happen
+     {
+-        for (unsigned int i = 0, n = m_classOffsets[cid + 1] - m_classOffsets[cid]; i < n; ++i, ++cls)
+-            if (*cls == gid) return i;
+-        return -1;
++        unsigned int n = m_classOffsets[cid + 1] - m_classOffsets[cid];
++        if (n > 0xFFFF) n = 0xFFFF;     // an index must fit the uint16 result, 0xFFFF is not found
++        for (unsigned int i = 0; i < n; ++i, ++cls)
++            if (*cls == gid) return static_cast<uint16>(i);
++        return 0xFFFF;
+     }
+     else
+     {

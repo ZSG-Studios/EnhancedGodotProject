@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="JoltPhysicsDirectSpaceState3D" inherits="PhysicsDirectSpaceState3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Direct access to a Jolt Physics 3D space, with EGP's shape casts.
+	</brief_description>
+	<description>
+		The [PhysicsDirectSpaceState3D] of the Jolt Physics 3D server (see [JoltPhysicsServer3D]). Besides the standard queries it has the same shape casts as [JoltPhysicsDirectSpaceState2D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="cast_shape">
+			<return type="Dictionary" />
+			<param index="0" name="parameters" type="PhysicsShapeQueryParameters3D" />
+			<description>
+				Moves the shape of [param parameters] along its motion and returns the first object it hits, or an empty dictionary. If several objects are reached at the same point of the motion, closer together than the cast can tell apart, the one created earliest is returned. The dictionary has these keys:
+				[code]point[/code]: the contact point, on the object hit. If the shape comes within the query margin of the object without touching it, there is no contact point: [code]point[/code] is then the shape's origin where the motion first reaches the object, and [code]normal[/code] points back along the motion.
+				[code]normal[/code]: the object's surface normal at the contact point.
+				[code]destination[/code]: where the shape's origin stops, just before it touches.
+				[code]rid[/code]: the [RID] of the object hit.
+				[code]shape[/code]: the index of the object's shape that was hit.
+				[code]collider_id[/code]: the object's instance ID.
+				[code]collider[/code]: the object, if it has one.
+			</description>
+		</method>
+		<method name="cast_shape_all">
+			<return type="Dictionary[]" />
+			<param index="0" name="parameters" type="PhysicsShapeQueryParameters3D" />
+			<param index="1" name="max_results" type="int" default="32" />
+			<description>
+				Like [method cast_shape], but returns up to [param max_results] objects along the motion, nearest first, each once with its first hit. Objects reached at the same point are listed in the order they were created. The objects in [member PhysicsShapeQueryParameters3D.exclude] are skipped. A [param max_results] of [code]0[/code] returns an empty array.
+			</description>
+		</method>
+	</methods>
+</class>

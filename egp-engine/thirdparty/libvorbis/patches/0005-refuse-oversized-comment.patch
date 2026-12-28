@@ -1,0 +1,32 @@
+diff --git a/thirdparty/libvorbis/info.c b/thirdparty/libvorbis/info.c
+index f2e39e387..0f13167af 100644
+--- a/thirdparty/libvorbis/info.c
++++ b/thirdparty/libvorbis/info.c
+@@ -17,6 +17,7 @@
+ /* general handling of the header and the vorbis_info structure (and
+    substructures) */
+ 
++#include <limits.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <ogg/ogg.h>
+@@ -55,13 +56,16 @@ void vorbis_comment_init(vorbis_comment *vc){
+ }
+ 
+ void vorbis_comment_add(vorbis_comment *vc,const char *comment){
++  size_t len=strlen(comment);
++  /* comment_lengths holds int; a longer comment cannot be stored */
++  if(len>INT_MAX)return;
+   vc->user_comments=_ogg_realloc(vc->user_comments,
+                             (vc->comments+2)*sizeof(*vc->user_comments));
+   vc->comment_lengths=_ogg_realloc(vc->comment_lengths,
+                                   (vc->comments+2)*sizeof(*vc->comment_lengths));
+-  vc->comment_lengths[vc->comments]=strlen(comment);
+-  vc->user_comments[vc->comments]=_ogg_malloc(vc->comment_lengths[vc->comments]+1);
+-  strcpy(vc->user_comments[vc->comments], comment);
++  vc->comment_lengths[vc->comments]=(int)(len);
++  vc->user_comments[vc->comments]=_ogg_malloc(len+1);
++  memcpy(vc->user_comments[vc->comments], comment, len+1);
+   vc->comments++;
+   vc->user_comments[vc->comments]=NULL;
+ }

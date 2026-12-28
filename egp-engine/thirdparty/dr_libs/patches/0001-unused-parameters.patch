@@ -1,0 +1,23 @@
+diff --git a/thirdparty/dr_libs/dr_bridge.h b/thirdparty/dr_libs/dr_bridge.h
+index 3d2df8755..8175ee531 100644
+--- a/thirdparty/dr_libs/dr_bridge.h
++++ b/thirdparty/dr_libs/dr_bridge.h
+@@ -39,15 +39,15 @@ typedef struct {
+ 	void (*free_func)(void *ptr, void *user_data);
+ } dr_allocation_callbacks;
+ 
+-static void *dr_memalloc(size_t size, void *user_data) {
++static void *dr_memalloc(size_t size, [[maybe_unused]] void *user_data) {
+ 	return memalloc(size);
+ }
+ 
+-static void *dr_memrealloc(void *ptr, size_t size, void *user_data) {
++static void *dr_memrealloc(void *ptr, size_t size, [[maybe_unused]] void *user_data) {
+ 	return memrealloc(ptr, size);
+ }
+ 
+-static void dr_memfree(void *ptr, void *user_data) {
++static void dr_memfree(void *ptr, [[maybe_unused]] void *user_data) {
+ 	if (ptr) {
+ 		memfree(ptr);
+ 	}

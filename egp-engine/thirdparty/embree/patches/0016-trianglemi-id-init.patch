@@ -1,0 +1,13 @@
+diff --git a/thirdparty/embree/kernels/geometry/trianglei.h b/thirdparty/embree/kernels/geometry/trianglei.h
+index 6c8858e08..08842c744 100644
+--- a/thirdparty/embree/kernels/geometry/trianglei.h
++++ b/thirdparty/embree/kernels/geometry/trianglei.h
+@@ -47,7 +47,7 @@ namespace embree
+ #if defined(EMBREE_COMPACT_POLYS)
+       : geomIDs(geomIDs_), primIDs(primIDs_) {}
+ #else
+-    : v0_(v0), v1_(v1), v2_(v2), geomIDs(geomIDs), primIDs(primIDs) {}
++    : v0_(v0), v1_(v1), v2_(v2), geomIDs(geomIDs_), primIDs(primIDs_) {}
+ #endif
+ 
+     /* Returns a mask that tells which triangles are valid */

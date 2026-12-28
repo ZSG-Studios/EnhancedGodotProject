@@ -1,0 +1,2 @@
+# Upstream files mix CRLF and LF; a patch must keep their bytes exactly.
+*.patch -text

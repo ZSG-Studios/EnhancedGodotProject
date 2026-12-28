@@ -351,11 +351,11 @@ class VersionCheckTests(unittest.TestCase):
 
     def commit(self):
         def git(*args):
-            command = ["git", "-C", str(self.engine), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+            command = ["git", "-C", str(self.engine.parent), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
                        "-c", "commit.gpgsign=false", *args]
             return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
         git("init", "-q")
-        git("add", "version.py")
+        git("add", "egp-engine/version.py")
         git("commit", "-q", "-m", "a")
         return git("rev-parse", "HEAD")
 

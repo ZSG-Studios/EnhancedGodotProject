@@ -1,0 +1,16 @@
+diff --git a/thirdparty/libvorbis/vorbisfile.c b/thirdparty/libvorbis/vorbisfile.c
+index fa7426fbb..49a6f8528 100644
+--- a/thirdparty/libvorbis/vorbisfile.c
++++ b/thirdparty/libvorbis/vorbisfile.c
+@@ -874,7 +874,11 @@ static int _fetch_and_process_packet(OggVorbis_File *vf,
+    fseek64 */
+ static int _fseek64_wrap(FILE *f,ogg_int64_t off,int whence){
+   if(f==NULL)return(-1);
++#ifdef _WIN32
++  return _fseeki64(f,off,whence);
++#else
+   return fseek(f,off,whence);
++#endif
+ }
+ 
+ static int _ov_open1(void *f,OggVorbis_File *vf,const char *initial,

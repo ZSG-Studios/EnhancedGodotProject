@@ -1,0 +1,384 @@
+diff --git a/thirdparty/msdfgen/core/Bitmap.hpp b/thirdparty/msdfgen/core/Bitmap.hpp
+index 179b66f..22bc81f 100644
+--- a/thirdparty/msdfgen/core/Bitmap.hpp
++++ b/thirdparty/msdfgen/core/Bitmap.hpp
+@@ -10,7 +10,7 @@ template <typename T, int N>
+ Bitmap<T, N>::Bitmap() : pixels(NULL), w(0), h(0), yOrientation(MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) { }
+ 
+ template <typename T, int N>
+-Bitmap<T, N>::Bitmap(int width, int height, YAxisOrientation yOrientation) : w(width), h(height), yOrientation(yOrientation) {
++Bitmap<T, N>::Bitmap(int width, int height, YAxisOrientation yOrientation_) : w(width), h(height), yOrientation(yOrientation_) {
+     pixels = new T[N*w*h];
+ }
+ 
+diff --git a/thirdparty/msdfgen/core/BitmapRef.hpp b/thirdparty/msdfgen/core/BitmapRef.hpp
+index daebcc5..4925355 100644
+--- a/thirdparty/msdfgen/core/BitmapRef.hpp
++++ b/thirdparty/msdfgen/core/BitmapRef.hpp
+@@ -28,8 +28,8 @@ struct BitmapConstSection {
+     YAxisOrientation yOrientation;
+ 
+     inline BitmapConstSection() : pixels(NULL), width(0), height(0), rowStride(0), yOrientation(MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) { }
+-    inline BitmapConstSection(const T *pixels, int width, int height, YAxisOrientation yOrientation = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels), width(width), height(height), rowStride(N*width), yOrientation(yOrientation) { }
+-    inline BitmapConstSection(const T *pixels, int width, int height, int rowStride, YAxisOrientation yOrientation = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels), width(width), height(height), rowStride(rowStride), yOrientation(yOrientation) { }
++    inline BitmapConstSection(const T *pixels_, int width_, int height_, YAxisOrientation yOrientation_ = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels_), width(width_), height(height_), rowStride(N*width_), yOrientation(yOrientation_) { }
++    inline BitmapConstSection(const T *pixels_, int width_, int height_, int rowStride_, YAxisOrientation yOrientation_ = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels_), width(width_), height(height_), rowStride(rowStride_), yOrientation(yOrientation_) { }
+ 
+     inline const T *operator()(int x, int y) const {
+         return pixels+rowStride*y+N*x;
+@@ -66,8 +66,8 @@ struct BitmapSection {
+     YAxisOrientation yOrientation;
+ 
+     inline BitmapSection() : pixels(NULL), width(0), height(0), rowStride(0), yOrientation(MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) { }
+-    inline BitmapSection(T *pixels, int width, int height, YAxisOrientation yOrientation = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels), width(width), height(height), rowStride(N*width), yOrientation(yOrientation) { }
+-    inline BitmapSection(T *pixels, int width, int height, int rowStride, YAxisOrientation yOrientation = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels), width(width), height(height), rowStride(rowStride), yOrientation(yOrientation) { }
++    inline BitmapSection(T *pixels_, int width_, int height_, YAxisOrientation yOrientation_ = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels_), width(width_), height(height_), rowStride(N*width_), yOrientation(yOrientation_) { }
++    inline BitmapSection(T *pixels_, int width_, int height_, int rowStride_, YAxisOrientation yOrientation_ = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels_), width(width_), height(height_), rowStride(rowStride_), yOrientation(yOrientation_) { }
+ 
+     inline T *operator()(int x, int y) const {
+         return pixels+rowStride*y+N*x;
+@@ -106,7 +106,7 @@ struct BitmapConstRef {
+     YAxisOrientation yOrientation;
+ 
+     inline BitmapConstRef() : pixels(NULL), width(0), height(0), yOrientation(MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) { }
+-    inline BitmapConstRef(const T *pixels, int width, int height, YAxisOrientation yOrientation = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels), width(width), height(height), yOrientation(yOrientation) { }
++    inline BitmapConstRef(const T *pixels_, int width_, int height_, YAxisOrientation yOrientation_ = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels_), width(width_), height(height_), yOrientation(yOrientation_) { }
+ 
+     inline const T *operator()(int x, int y) const {
+         return pixels+N*(width*y+x);
+@@ -136,7 +136,7 @@ struct BitmapRef {
+     YAxisOrientation yOrientation;
+ 
+     inline BitmapRef() : pixels(NULL), width(0), height(0), yOrientation(MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) { }
+-    inline BitmapRef(T *pixels, int width, int height, YAxisOrientation yOrientation = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels), width(width), height(height), yOrientation(yOrientation) { }
++    inline BitmapRef(T *pixels_, int width_, int height_, YAxisOrientation yOrientation_ = MSDFGEN_Y_AXIS_DEFAULT_ORIENTATION) : pixels(pixels_), width(width_), height(height_), yOrientation(yOrientation_) { }
+ 
+     inline T *operator()(int x, int y) const {
+         return pixels+N*(width*y+x);
+diff --git a/thirdparty/msdfgen/core/DistanceMapping.h b/thirdparty/msdfgen/core/DistanceMapping.h
+index fadbefa..155c087 100644
+--- a/thirdparty/msdfgen/core/DistanceMapping.h
++++ b/thirdparty/msdfgen/core/DistanceMapping.h
+@@ -29,7 +29,7 @@ private:
+     double scale;
+     double translate;
+ 
+-    inline DistanceMapping(double scale, double translate) : scale(scale), translate(translate) { }
++    inline DistanceMapping(double scale_, double translate_) : scale(scale_), translate(translate_) { }
+ 
+ };
+ 
+diff --git a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
+index 712e7b6..6007dd3 100644
+--- a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
++++ b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
+@@ -26,7 +26,7 @@ MSDFGEN_PUBLIC const double ErrorCorrectionConfig::defaultMinImproveRatio = 1.11
+ class BaseArtifactClassifier {
+ public:
+     float sdfZeroValue;
+-    inline BaseArtifactClassifier(double span, bool protectedFlag, float sdfZeroValue) : sdfZeroValue(sdfZeroValue), span(span), protectedFlag(protectedFlag) { }
++    inline BaseArtifactClassifier(double span_, bool protectedFlag_, float sdfZeroValue_) : sdfZeroValue(sdfZeroValue_), span(span_), protectedFlag(protectedFlag_) { }
+     /// Evaluates if the median value xm interpolated at xt in the range between am at at and bm at bt indicates an artifact.
+     inline int rangeTest(double at, double bt, double xt, float am, float bm, float xm) const {
+         // For protected texels, only consider inversion artifacts (interpolated median has different sign than boundaries). For the rest, it is sufficient that the interpolated median is outside its boundaries.
+@@ -54,7 +54,7 @@ class ShapeDistanceChecker {
+ public:
+     class ArtifactClassifier : public BaseArtifactClassifier {
+     public:
+-        inline ArtifactClassifier(ShapeDistanceChecker *parent, const Vector2 &direction, double span) : BaseArtifactClassifier(span, parent->protectedFlag, parent->sdfZeroValue), parent(parent), direction(direction) { }
++        inline ArtifactClassifier(ShapeDistanceChecker *parent_, const Vector2 &direction_, double span_) : BaseArtifactClassifier(span_, parent_->protectedFlag, parent_->sdfZeroValue), parent(parent_), direction(direction_) { }
+         /// Returns true if the combined results of the tests performed on the median value m interpolated at t indicate an artifact.
+         inline bool evaluate(double t, float, int flags) const {
+             if (flags&CLASSIFIER_FLAG_CANDIDATE) {
+@@ -88,7 +88,7 @@ public:
+     Point2 shapeCoord, sdfCoord;
+     const float *msd;
+     bool protectedFlag;
+-    inline ShapeDistanceChecker(const BitmapConstSection<float, N> &sdf, const Shape &shape, const Projection &projection, DistanceMapping distanceMapping, double minImproveRatio) : distanceFinder(shape), sdf(sdf), distanceMapping(distanceMapping), minImproveRatio(minImproveRatio) {
++    inline ShapeDistanceChecker(const BitmapConstSection<float, N> &sdf_, const Shape &shape, const Projection &projection, DistanceMapping distanceMapping_, double minImproveRatio_) : distanceFinder(shape), sdf(sdf_), distanceMapping(distanceMapping_), minImproveRatio(minImproveRatio_) {
+         texelSize = projection.unprojectVector(Vector2(1));
+         sdfZeroValue = float(distanceMapping(0));
+     }
+@@ -106,19 +106,19 @@ private:
+ 
+ MSDFErrorCorrection::MSDFErrorCorrection() { }
+ 
+-MSDFErrorCorrection::MSDFErrorCorrection(const BitmapSection<byte, 1> &stencil, const SDFTransformation &transformation) : stencil(stencil), transformation(transformation) {
++MSDFErrorCorrection::MSDFErrorCorrection(const BitmapSection<byte, 1> &stencil_, const SDFTransformation &transformation_) : stencil(stencil_), transformation(transformation_) {
+     minDeviationRatio = ErrorCorrectionConfig::defaultMinDeviationRatio;
+     minImproveRatio = ErrorCorrectionConfig::defaultMinImproveRatio;
+-    for (int y = 0; y < stencil.height; ++y)
+-        memset(stencil(0, y), 0, sizeof(byte)*stencil.width);
++    for (int y = 0; y < stencil_.height; ++y)
++        memset(stencil_(0, y), 0, sizeof(byte)*stencil_.width);
+ }
+ 
+-void MSDFErrorCorrection::setMinDeviationRatio(double minDeviationRatio) {
+-    this->minDeviationRatio = minDeviationRatio;
++void MSDFErrorCorrection::setMinDeviationRatio(double minDeviationRatio_) {
++    this->minDeviationRatio = minDeviationRatio_;
+ }
+ 
+-void MSDFErrorCorrection::setMinImproveRatio(double minImproveRatio) {
+-    this->minImproveRatio = minImproveRatio;
++void MSDFErrorCorrection::setMinImproveRatio(double minImproveRatio_) {
++    this->minImproveRatio = minImproveRatio_;
+ }
+ 
+ void MSDFErrorCorrection::protectCorners(const Shape &shape) {
+diff --git a/thirdparty/msdfgen/core/Projection.cpp b/thirdparty/msdfgen/core/Projection.cpp
+index fa2f5e2..833566a 100644
+--- a/thirdparty/msdfgen/core/Projection.cpp
++++ b/thirdparty/msdfgen/core/Projection.cpp
+@@ -5,7 +5,7 @@ namespace msdfgen {
+ 
+ Projection::Projection() : scale(1), translate(0) { }
+ 
+-Projection::Projection(const Vector2 &scale, const Vector2 &translate) : scale(scale), translate(translate) { }
++Projection::Projection(const Vector2 &scale_, const Vector2 &translate_) : scale(scale_), translate(translate_) { }
+ 
+ Point2 Projection::project(const Point2 &coord) const {
+     return scale*(coord+translate);
+diff --git a/thirdparty/msdfgen/core/SDFTransformation.h b/thirdparty/msdfgen/core/SDFTransformation.h
+index b056414..9b2aa89 100644
+--- a/thirdparty/msdfgen/core/SDFTransformation.h
++++ b/thirdparty/msdfgen/core/SDFTransformation.h
+@@ -17,7 +17,7 @@ public:
+ 
+     inline SDFTransformation() { }
+ 
+-    inline SDFTransformation(const Projection &projection, const DistanceMapping &distanceMapping) : Projection(projection), distanceMapping(distanceMapping) { }
++    inline SDFTransformation(const Projection &projection, const DistanceMapping &distanceMapping_) : Projection(projection), distanceMapping(distanceMapping_) { }
+ 
+ };
+ 
+diff --git a/thirdparty/msdfgen/core/Scanline.cpp b/thirdparty/msdfgen/core/Scanline.cpp
+index e43680f..43d3279 100644
+--- a/thirdparty/msdfgen/core/Scanline.cpp
++++ b/thirdparty/msdfgen/core/Scanline.cpp
+@@ -79,8 +79,8 @@ void Scanline::preprocess() {
+     }
+ }
+ 
+-void Scanline::setIntersections(const std::vector<Intersection> &intersections) {
+-    this->intersections = intersections;
++void Scanline::setIntersections(const std::vector<Intersection> &intersections_) {
++    this->intersections = intersections_;
+     preprocess();
+ }
+ 
+diff --git a/thirdparty/msdfgen/core/ShapeDistanceFinder.hpp b/thirdparty/msdfgen/core/ShapeDistanceFinder.hpp
+index 07fb5cd..bd5bd03 100644
+--- a/thirdparty/msdfgen/core/ShapeDistanceFinder.hpp
++++ b/thirdparty/msdfgen/core/ShapeDistanceFinder.hpp
+@@ -4,7 +4,7 @@
+ namespace msdfgen {
+ 
+ template <class ContourCombiner>
+-ShapeDistanceFinder<ContourCombiner>::ShapeDistanceFinder(const Shape &shape) : shape(shape), contourCombiner(shape), shapeEdgeCache(shape.edgeCount()) { }
++ShapeDistanceFinder<ContourCombiner>::ShapeDistanceFinder(const Shape &shape_) : shape(shape_), contourCombiner(shape_), shapeEdgeCache(shape_.edgeCount()) { }
+ 
+ template <class ContourCombiner>
+ typename ShapeDistanceFinder<ContourCombiner>::DistanceType ShapeDistanceFinder<ContourCombiner>::distance(const Point2 &origin) {
+diff --git a/thirdparty/msdfgen/core/Vector2.hpp b/thirdparty/msdfgen/core/Vector2.hpp
+index 03759bc..9779a2e 100644
+--- a/thirdparty/msdfgen/core/Vector2.hpp
++++ b/thirdparty/msdfgen/core/Vector2.hpp
+@@ -16,7 +16,7 @@ struct Vector2 {
+ 
+     inline Vector2(double val = 0) : x(val), y(val) { }
+ 
+-    inline Vector2(double x, double y) : x(x), y(y) { }
++    inline Vector2(double x_, double y_) : x(x_), y(y_) { }
+ 
+     /// Sets the vector to zero.
+     inline void reset() {
+diff --git a/thirdparty/msdfgen/core/contour-combiners.cpp b/thirdparty/msdfgen/core/contour-combiners.cpp
+index 64146d5..7626196 100644
+--- a/thirdparty/msdfgen/core/contour-combiners.cpp
++++ b/thirdparty/msdfgen/core/contour-combiners.cpp
+@@ -63,10 +63,10 @@ OverlappingContourCombiner<EdgeSelector>::OverlappingContourCombiner(const Shape
+ }
+ 
+ template <class EdgeSelector>
+-void OverlappingContourCombiner<EdgeSelector>::reset(const Point2 &p) {
+-    this->p = p;
++void OverlappingContourCombiner<EdgeSelector>::reset(const Point2 &p_) {
++    this->p = p_;
+     for (typename std::vector<EdgeSelector>::iterator contourEdgeSelector = edgeSelectors.begin(); contourEdgeSelector != edgeSelectors.end(); ++contourEdgeSelector)
+-        contourEdgeSelector->reset(p);
++        contourEdgeSelector->reset(p_);
+ }
+ 
+ template <class EdgeSelector>
+diff --git a/thirdparty/msdfgen/core/edge-coloring.cpp b/thirdparty/msdfgen/core/edge-coloring.cpp
+index 28fd34b..2afdd88 100644
+--- a/thirdparty/msdfgen/core/edge-coloring.cpp
++++ b/thirdparty/msdfgen/core/edge-coloring.cpp
+@@ -163,7 +163,7 @@ void edgeColoringInkTrap(Shape &shape, double angleThreshold, unsigned long long
+             int index = 0;
+             for (std::vector<EdgeHolder>::const_iterator edge = contour->edges.begin(); edge != contour->edges.end(); ++edge, ++index) {
+                 if (isCorner(prevDirection.normalize(), (*edge)->direction(0).normalize(), crossThreshold)) {
+-                    Corner corner = { index, splineLength };
++                    Corner corner = { index, splineLength, false, BLACK };
+                     corners.push_back(corner);
+                     splineLength = 0;
+                 }
+@@ -361,22 +361,22 @@ static bool tryAddEdge(int *coloring, int *const *edgeMatrix, int vertexCount, i
+     memcpy(coloringBuffer, coloring, sizeof(int)*vertexCount);
+     std::queue<int> uncolored;
+     {
+-        int *coloring = coloringBuffer;
+-        coloring[vertexB] = FIRST_POSSIBLE_COLOR[7&~(1<<coloring[vertexA])];
+-        uncolorSameNeighbors(uncolored, coloring, edgeMatrix, vertexB, vertexCount);
++        int *bufferColoring = coloringBuffer;
++        bufferColoring[vertexB] = FIRST_POSSIBLE_COLOR[7&~(1<<bufferColoring[vertexA])];
++        uncolorSameNeighbors(uncolored, bufferColoring, edgeMatrix, vertexB, vertexCount);
+         int step = 0;
+         while (!uncolored.empty() && step < MAX_RECOLOR_STEPS) {
+             int i = uncolored.front();
+             uncolored.pop();
+-            int possibleColors = vertexPossibleColors(coloring, edgeMatrix[i], vertexCount);
++            int possibleColors = vertexPossibleColors(bufferColoring, edgeMatrix[i], vertexCount);
+             if (possibleColors) {
+-                coloring[i] = FIRST_POSSIBLE_COLOR[possibleColors];
++                bufferColoring[i] = FIRST_POSSIBLE_COLOR[possibleColors];
+                 continue;
+             }
+             do {
+-                coloring[i] = step++%3;
+-            } while (edgeMatrix[i][vertexA] && coloring[i] == coloring[vertexA]);
+-            uncolorSameNeighbors(uncolored, coloring, edgeMatrix, i, vertexCount);
++                bufferColoring[i] = step++%3;
++            } while (edgeMatrix[i][vertexA] && bufferColoring[i] == bufferColoring[vertexA]);
++            uncolorSameNeighbors(uncolored, bufferColoring, edgeMatrix, i, vertexCount);
+         }
+     }
+     if (!uncolored.empty()) {
+@@ -448,12 +448,12 @@ void edgeColoringByDistance(Shape &shape, double angleThreshold, unsigned long l
+                 int start = corners[0];
+                 int m = (int) contour->edges.size();
+                 for (int i = 0; i < m; ++i) {
+-                    int index = (start+i)%m;
+-                    if (spline+1 < cornerCount && corners[spline+1] == index) {
++                    int edgeIndex = (start+i)%m;
++                    if (spline+1 < cornerCount && corners[spline+1] == edgeIndex) {
+                         splineStarts.push_back((int) edgeSegments.size());
+                         ++spline;
+                     }
+-                    edgeSegments.push_back(&*contour->edges[index]);
++                    edgeSegments.push_back(&*contour->edges[edgeIndex]);
+                 }
+             }
+         }
+diff --git a/thirdparty/msdfgen/core/edge-selectors.cpp b/thirdparty/msdfgen/core/edge-selectors.cpp
+index 14913be..6b68da0 100644
+--- a/thirdparty/msdfgen/core/edge-selectors.cpp
++++ b/thirdparty/msdfgen/core/edge-selectors.cpp
+@@ -9,11 +9,11 @@ namespace msdfgen {
+ 
+ TrueDistanceSelector::EdgeCache::EdgeCache() : absDistance(0) { }
+ 
+-void TrueDistanceSelector::reset(const Point2 &p) {
+-    double delta = DISTANCE_DELTA_FACTOR*(p-this->p).length();
++void TrueDistanceSelector::reset(const Point2 &p_) {
++    double delta = DISTANCE_DELTA_FACTOR*(p_-this->p).length();
+     // Since minDistance.distance is initialized to -DBL_MAX, at first glance this seems like it could make it underflow to -infinity, but in practice delta would have to be extremely high for this to happen (above 9e291)
+     minDistance.distance += nonZeroSign(minDistance.distance)*delta;
+-    this->p = p;
++    this->p = p_;
+ }
+ 
+ void TrueDistanceSelector::addEdge(EdgeCache &cache, const EdgeSegment *, const EdgeSegment *edge, const EdgeSegment *) {
+@@ -120,10 +120,10 @@ SignedDistance PerpendicularDistanceSelectorBase::trueDistance() const {
+     return minTrueDistance;
+ }
+ 
+-void PerpendicularDistanceSelector::reset(const Point2 &p) {
+-    double delta = DISTANCE_DELTA_FACTOR*(p-this->p).length();
++void PerpendicularDistanceSelector::reset(const Point2 &p_) {
++    double delta = DISTANCE_DELTA_FACTOR*(p_-this->p).length();
+     PerpendicularDistanceSelectorBase::reset(delta);
+-    this->p = p;
++    this->p = p_;
+ }
+ 
+ void PerpendicularDistanceSelector::addEdge(EdgeCache &cache, const EdgeSegment *prevEdge, const EdgeSegment *edge, const EdgeSegment *nextEdge) {
+@@ -163,12 +163,12 @@ PerpendicularDistanceSelector::DistanceType PerpendicularDistanceSelector::dista
+     return computeDistance(p);
+ }
+ 
+-void MultiDistanceSelector::reset(const Point2 &p) {
+-    double delta = DISTANCE_DELTA_FACTOR*(p-this->p).length();
++void MultiDistanceSelector::reset(const Point2 &p_) {
++    double delta = DISTANCE_DELTA_FACTOR*(p_-this->p).length();
+     r.reset(delta);
+     g.reset(delta);
+     b.reset(delta);
+-    this->p = p;
++    this->p = p_;
+ }
+ 
+ void MultiDistanceSelector::addEdge(EdgeCache &cache, const EdgeSegment *prevEdge, const EdgeSegment *edge, const EdgeSegment *nextEdge) {
+diff --git a/thirdparty/msdfgen/core/generator-config.h b/thirdparty/msdfgen/core/generator-config.h
+index b7b1534..32ddae2 100644
+--- a/thirdparty/msdfgen/core/generator-config.h
++++ b/thirdparty/msdfgen/core/generator-config.h
+@@ -43,7 +43,7 @@ struct ErrorCorrectionConfig {
+     /// An optional buffer to avoid dynamic allocation. Must have at least as many bytes as the MSDF has pixels.
+     byte *buffer;
+ 
+-    inline explicit ErrorCorrectionConfig(Mode mode = EDGE_PRIORITY, DistanceCheckMode distanceCheckMode = CHECK_DISTANCE_AT_EDGE, double minDeviationRatio = defaultMinDeviationRatio, double minImproveRatio = defaultMinImproveRatio, byte *buffer = NULL) : mode(mode), distanceCheckMode(distanceCheckMode), minDeviationRatio(minDeviationRatio), minImproveRatio(minImproveRatio), buffer(buffer) { }
++    inline explicit ErrorCorrectionConfig(Mode mode_ = EDGE_PRIORITY, DistanceCheckMode distanceCheckMode_ = CHECK_DISTANCE_AT_EDGE, double minDeviationRatio_ = defaultMinDeviationRatio, double minImproveRatio_ = defaultMinImproveRatio, byte *buffer_ = NULL) : mode(mode_), distanceCheckMode(distanceCheckMode_), minDeviationRatio(minDeviationRatio_), minImproveRatio(minImproveRatio_), buffer(buffer_) { }
+ };
+ 
+ /// The configuration of the distance field generator algorithm.
+@@ -51,7 +51,7 @@ struct GeneratorConfig {
+     /// Specifies whether to use the version of the algorithm that supports overlapping contours with the same winding. May be set to false to improve performance when no such contours are present.
+     bool overlapSupport;
+ 
+-    inline explicit GeneratorConfig(bool overlapSupport = true) : overlapSupport(overlapSupport) { }
++    inline explicit GeneratorConfig(bool overlapSupport_ = true) : overlapSupport(overlapSupport_) { }
+ };
+ 
+ /// The configuration of the multi-channel distance field generator algorithm.
+@@ -60,7 +60,7 @@ struct MSDFGeneratorConfig : GeneratorConfig {
+     ErrorCorrectionConfig errorCorrection;
+ 
+     inline MSDFGeneratorConfig() { }
+-    inline explicit MSDFGeneratorConfig(bool overlapSupport, const ErrorCorrectionConfig &errorCorrection = ErrorCorrectionConfig()) : GeneratorConfig(overlapSupport), errorCorrection(errorCorrection) { }
++    inline explicit MSDFGeneratorConfig(bool overlapSupport_, const ErrorCorrectionConfig &errorCorrection_ = ErrorCorrectionConfig()) : GeneratorConfig(overlapSupport_), errorCorrection(errorCorrection_) { }
+ };
+ 
+ }
+diff --git a/thirdparty/msdfgen/core/msdfgen.cpp b/thirdparty/msdfgen/core/msdfgen.cpp
+index 6681c53..8a0c7f5 100644
+--- a/thirdparty/msdfgen/core/msdfgen.cpp
++++ b/thirdparty/msdfgen/core/msdfgen.cpp
+@@ -16,7 +16,7 @@ class DistancePixelConversion<double> {
+     DistanceMapping mapping;
+ public:
+     typedef BitmapSection<float, 1> BitmapSectionType;
+-    inline explicit DistancePixelConversion(DistanceMapping mapping) : mapping(mapping) { }
++    inline explicit DistancePixelConversion(DistanceMapping mapping_) : mapping(mapping_) { }
+     inline void operator()(float *pixels, double distance) const {
+         *pixels = float(mapping(distance));
+     }
+@@ -27,7 +27,7 @@ class DistancePixelConversion<MultiDistance> {
+     DistanceMapping mapping;
+ public:
+     typedef BitmapSection<float, 3> BitmapSectionType;
+-    inline explicit DistancePixelConversion(DistanceMapping mapping) : mapping(mapping) { }
++    inline explicit DistancePixelConversion(DistanceMapping mapping_) : mapping(mapping_) { }
+     inline void operator()(float *pixels, const MultiDistance &distance) const {
+         pixels[0] = float(mapping(distance.r));
+         pixels[1] = float(mapping(distance.g));
+@@ -40,7 +40,7 @@ class DistancePixelConversion<MultiAndTrueDistance> {
+     DistanceMapping mapping;
+ public:
+     typedef BitmapSection<float, 4> BitmapSectionType;
+-    inline explicit DistancePixelConversion(DistanceMapping mapping) : mapping(mapping) { }
++    inline explicit DistancePixelConversion(DistanceMapping mapping_) : mapping(mapping_) { }
+     inline void operator()(float *pixels, const MultiAndTrueDistance &distance) const {
+         pixels[0] = float(mapping(distance.r));
+         pixels[1] = float(mapping(distance.g));

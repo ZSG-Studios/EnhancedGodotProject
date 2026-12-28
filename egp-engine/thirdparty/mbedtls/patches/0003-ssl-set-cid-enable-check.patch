@@ -1,0 +1,15 @@
+diff --git a/thirdparty/mbedtls/library/ssl_tls.c b/thirdparty/mbedtls/library/ssl_tls.c
+index 1a687e42a..c2003dc3b 100644
+--- a/thirdparty/mbedtls/library/ssl_tls.c
++++ b/thirdparty/mbedtls/library/ssl_tls.c
+@@ -101,6 +101,10 @@ int mbedtls_ssl_set_cid(mbedtls_ssl_context *ssl,
+         return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+     }
+ 
++    if (enable != MBEDTLS_SSL_CID_ENABLED && enable != MBEDTLS_SSL_CID_DISABLED) {
++        return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
++    }
++
+     ssl->negotiate_cid = enable;
+     if (enable == MBEDTLS_SSL_CID_DISABLED) {
+         MBEDTLS_SSL_DEBUG_MSG(3, ("Disable use of CID extension."));

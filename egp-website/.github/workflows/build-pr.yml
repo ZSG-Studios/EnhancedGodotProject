@@ -1,0 +1,89 @@
+name: 🌌 Test Build
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      egp_workspace_ref:
+        description: Exact reviewed EGP integration commit (40 hexadecimal characters)
+        required: true
+        type: string
+
+# Make sure jobs cannot overlap (e.g. one from push and one from schedule).
+concurrency:
+  group: pr-${{github.actor}}-${{github.head_ref || github.run_number}}-${{github.ref}}-ci
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build sources from the PR branch
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_PATH: ${{ github.workspace }}/.egp-data/cache/xmake/website-gems
+      BUNDLE_APP_CONFIG: ${{ github.workspace }}/.egp-data/cache/xmake/website-bundle-config
+      BUNDLE_USER_HOME: ${{ github.workspace }}/.egp-data/cache/xmake/website-bundle-user
+      BUNDLE_FROZEN: 'true'
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    # Configure the build environment.
+
+    - name: Install Ruby 4.0
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '4.0'
+        # Runs 'bundle install' and caches installed gems automatically
+        bundler-cache: true
+
+    - name: Install Minify
+      run: sudo apt-get update && sudo apt-get install minify
+
+    - name: Require a pinned EGP xmake workspace
+      shell: bash
+      env:
+        EGP_WORKSPACE_REF: ${{ inputs.egp_workspace_ref || vars.EGP_WORKSPACE_REF }}
+      run: |
+        if [[ ! "$EGP_WORKSPACE_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          echo "::error::Set EGP_WORKSPACE_REF to the reviewed integration commit containing the xmake graph."
+          exit 2
+        fi
+    - name: Stage the pinned EGP xmake graph
+      uses: actions/checkout@v4
+      with:
+        repository: ZSG-Studios/EnhancedGodotProject
+        ref: ${{ inputs.egp_workspace_ref || vars.EGP_WORKSPACE_REF }}
+        path: .egp-data/tests/ci-integration
+        persist-credentials: false
+    - name: Bootstrap isolated xmake 3.1.3
+      shell: bash
+      run: |
+        set -euo pipefail
+        graph="$GITHUB_WORKSPACE/.egp-data/tests/ci-integration"
+        test -f "$graph/egp-tools/xmake/docs/ecosystem.lua"
+        tool="$GITHUB_WORKSPACE/.egp-data/cache/xmake/tool/xmake"
+        mkdir -p "$(dirname "$tool")"
+        curl --fail --location --retry 3 https://github.com/xmake-io/xmake/releases/download/v3.1.3/xmake-bundle-v3.1.3.linux.x86_64 --output "$tool"
+        echo "7bafe5bfde5cd57bc961c4fd6fe1b8bc20b349ee02cdbc9b45d63f44daa621af  $tool" | sha256sum --check
+        chmod +x "$tool"
+        echo "$(dirname "$tool")" >> "$GITHUB_PATH"
+        echo "EGP_XMAKE_WORKSPACE=$graph" >> "$GITHUB_ENV"
+        echo "XMAKE_CONFIGDIR=$GITHUB_WORKSPACE/.egp-data/cache/xmake/ci-config" >> "$GITHUB_ENV"
+        echo "XMAKE_GLOBALDIR=$GITHUB_WORKSPACE/.egp-data/cache/xmake/ci-global" >> "$GITHUB_ENV"
+        echo "XMAKE_ROOT=y" >> "$GITHUB_ENV"
+        "$tool" --version
+
+    # Build the website.
+
+    - name: Build the static website
+      run: |
+        xmake f -P "$EGP_XMAKE_WORKSPACE" -F "$EGP_XMAKE_WORKSPACE/egp-tools/xmake/docs/ecosystem.lua" -p linux -a x86_64 -m debug -y --egp_website_source="$GITHUB_WORKSPACE"
+        xmake build -P "$EGP_XMAKE_WORKSPACE" -F "$EGP_XMAKE_WORKSPACE/egp-tools/xmake/docs/ecosystem.lua" -j1 egp-website
+
+    # Upload resulting "_site" directory as artifact
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: site
+        path: .egp-data/tests/ci-integration/.egp-data/build/xmake/linux/x86_64/debug/website/

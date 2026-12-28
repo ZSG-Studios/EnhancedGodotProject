@@ -1,0 +1,110 @@
+diff --git a/thirdparty/libtheora/analyze.c b/thirdparty/libtheora/analyze.c
+index e95d80cf7..8435d0000 100644
+--- a/thirdparty/libtheora/analyze.c
++++ b/thirdparty/libtheora/analyze.c
+@@ -1242,7 +1242,7 @@ static unsigned oc_mb_activity(oc_enc_ctx *_enc,unsigned _mbi,
+   return luma;
+ }
+ 
+-static void oc_mb_activity_fast(oc_enc_ctx *,unsigned,
++static void oc_mb_activity_fast([[maybe_unused]] oc_enc_ctx *_enc,[[maybe_unused]] unsigned _mbi,
+  unsigned _activity[4],const unsigned _intra_satd[12]){
+   int bi;
+   for(bi=0;bi<4;bi++){
+@@ -1284,7 +1284,7 @@ static void oc_mb_activity_fast(oc_enc_ctx *,unsigned,
+    values to generate an equivalent effect.*/
+ static unsigned oc_mb_masking(unsigned _rd_scale[5],unsigned _rd_iscale[5],
+  const ogg_uint16_t _chroma_rd_scale[2],const unsigned _activity[4],
+- unsigned _activity_avg,unsigned,unsigned){
++ unsigned _activity_avg,[[maybe_unused]] unsigned _luma,[[maybe_unused]] unsigned _luma_avg){
+   unsigned activity_sum;
+   unsigned la;
+   unsigned lb;
+@@ -1900,7 +1900,7 @@ static void oc_analyze_mb_mode_luma(oc_enc_ctx *_enc,
+ }
+ 
+ static void oc_analyze_mb_mode_chroma(oc_enc_ctx *_enc,
+- oc_mode_choice *_modec,const oc_fr_state *,const oc_qii_state *,
++ oc_mode_choice *_modec,[[maybe_unused]] const oc_fr_state *_fr,[[maybe_unused]] const oc_qii_state *_qs,
+  const unsigned _frag_satd[12],const unsigned _skip_ssd[12],
+  unsigned _rd_scale,int _qti){
+   unsigned ssd;
+@@ -2058,7 +2058,7 @@ static void oc_skip_cost(oc_enc_ctx *_enc,oc_enc_pipeline_state *_pipe,
+ 
+ 
+ static void oc_cost_intra(oc_enc_ctx *_enc,oc_mode_choice *_modec,
+- unsigned,const oc_fr_state *_fr,const oc_qii_state *_qs,
++ [[maybe_unused]] unsigned _mbi,const oc_fr_state *_fr,const oc_qii_state *_qs,
+  const unsigned _frag_satd[12],const unsigned _skip_ssd[12],
+  const unsigned _rd_scale[5]){
+   oc_analyze_mb_mode_luma(_enc,_modec,_fr,_qs,_frag_satd,_skip_ssd,_rd_scale,0);
+diff --git a/thirdparty/libtheora/mcenc.c b/thirdparty/libtheora/mcenc.c
+index 279d1bca1..7f5bee2c4 100644
+--- a/thirdparty/libtheora/mcenc.c
++++ b/thirdparty/libtheora/mcenc.c
+@@ -184,7 +184,7 @@ static unsigned oc_satd16_halfpel(
+  [[maybe_unused]] const oc_enc_ctx *_enc,
+  const ptrdiff_t *_frag_buf_offs,const ptrdiff_t _fragis[4],
+  int _mvoffset0,int _mvoffset1,const unsigned char *_src,
+- const unsigned char *_ref,int _ystride,unsigned){
++ const unsigned char *_ref,int _ystride,[[maybe_unused]] unsigned _best_err){
+   unsigned err;
+   int      dc;
+   int      bi;
+diff --git a/thirdparty/libtheora/rate.c b/thirdparty/libtheora/rate.c
+index 2f3a4fd46..0f1002fa1 100644
+--- a/thirdparty/libtheora/rate.c
++++ b/thirdparty/libtheora/rate.c
+@@ -754,7 +754,7 @@ int oc_enc_select_qi(oc_enc_ctx *_enc,int _qti,int _clamp){
+ }
+ 
+ int oc_enc_update_rc_state(oc_enc_ctx *_enc,
+- long _bits,int _qti,int,int _trial,int _droppable){
++ long _bits,int _qti,[[maybe_unused]] int _qi,int _trial,int _droppable){
+   ogg_int64_t buf_delta;
+   ogg_int64_t log_scale;
+   int         dropped;
+diff --git a/thirdparty/libtheora/tokenize.c b/thirdparty/libtheora/tokenize.c
+index 12b3d26f7..fb48d01d2 100644
+--- a/thirdparty/libtheora/tokenize.c
++++ b/thirdparty/libtheora/tokenize.c
+@@ -455,7 +455,7 @@ struct oc_quant_token{
+ /*Tokenizes the AC coefficients, possibly adjusting the quantization, and then
+    dequantizes and de-zig-zags the result.
+   The AC coefficients of _idct must be pre-initialized to zero.*/
+-int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,ptrdiff_t,
++int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fragi,
+  ogg_int16_t *_idct,const ogg_int16_t *_qdct,
+  const ogg_uint16_t *_dequant,const ogg_int16_t *_dct,
+  int _zzi,oc_token_checkpoint **_stack,int _lambda,int _acmin){
+@@ -751,7 +751,7 @@ int oc_enc_tokenize_ac(oc_enc_ctx *_enc,int _pli,ptrdiff_t,
+    rate predictions for zeros.
+   It could be made faster by switching from R/D decisions to static
+    lambda-derived rounding biases.*/
+-int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,ptrdiff_t,
++int oc_enc_tokenize_ac_fast(oc_enc_ctx *_enc,int _pli,[[maybe_unused]] ptrdiff_t _fragi,
+  ogg_int16_t *_idct,const ogg_int16_t *_qdct,
+  const ogg_uint16_t *_dequant,const ogg_int16_t *_dct,
+  int _zzi,oc_token_checkpoint **_stack,int _lambda,int _acmin){
+diff --git a/thirdparty/libtheora/x86/mmxencfrag.c b/thirdparty/libtheora/x86/mmxencfrag.c
+index 7f50a2926..e83a09e26 100644
+--- a/thirdparty/libtheora/x86/mmxencfrag.c
++++ b/thirdparty/libtheora/x86/mmxencfrag.c
+@@ -71,7 +71,7 @@ unsigned oc_enc_frag_sad_mmxext(const unsigned char *_src,
+ }
+ 
+ unsigned oc_enc_frag_sad_thresh_mmxext(const unsigned char *_src,
+- const unsigned char *_ref,int _ystride,unsigned){
++ const unsigned char *_ref,int _ystride,[[maybe_unused]] unsigned _thresh){
+   /*Early termination is for suckers.*/
+   return oc_enc_frag_sad_mmxext(_src,_ref,_ystride);
+ }
+@@ -137,7 +137,7 @@ unsigned oc_enc_frag_sad_thresh_mmxext(const unsigned char *_src,
+ 
+ unsigned oc_enc_frag_sad2_thresh_mmxext(const unsigned char *_src,
+  const unsigned char *_ref1,const unsigned char *_ref2,int _ystride,
+- unsigned){
++ [[maybe_unused]] unsigned _thresh){
+   ptrdiff_t ret;
+   __asm__ __volatile__(
+     "movq (%[ref1]),%%mm0\n\t"

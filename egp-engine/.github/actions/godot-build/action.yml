@@ -1,0 +1,101 @@
+name: Build Godot with xmake
+description: Stage an explicitly pinned integration graph and build the current engine source.
+inputs:
+  target:
+    description: Requested engine matrix target; unsupported profiles fail explicitly.
+    default: editor
+  mode:
+    description: Matching profile mode; template Debug/Release must agree.
+    default: debug
+  platform:
+    description: Requested desktop platform.
+    required: true
+  profile:
+    description: Explicit supported Mono editor/internal-tests profile or preserved legacy capability row.
+    default: legacy
+  legacy-options:
+    description: Preserved matrix feature requirements; unported settings fail, never disappear.
+    default: ''
+  egp_workspace_ref:
+    description: Exact reviewed integration commit, full 40 hexadecimal characters.
+    required: true
+outputs:
+  template:
+    description: Tools-disabled template artifact (no editor or SDK production).
+    value: ${{ steps.native.outputs.template }}
+  template-receipt:
+    description: Exact variant, source and artifact hash receipt.
+    value: ${{ steps.native.outputs.template-receipt }}
+  console:
+    description: Matching Windows template console launcher.
+    value: ${{ steps.native.outputs.console }}
+  editor:
+    description: Hash-verified matching editor+GodotSharp bundle editor; never bare native.
+    value: ${{ steps.native.outputs.editor }}
+  bundle-receipt:
+    description: Verified production editor bundle manifest.
+    value: ${{ steps.native.outputs.bundle-receipt }}
+  test-binary:
+    description: Actual godot-tests artifact for the opt-in compile-only variant.
+    value: ${{ steps.native.outputs.test-binary }}
+  test-source:
+    description: Generated engine-tests source required by explicit CPU runtime.
+    value: ${{ steps.native.outputs.test-source }}
+  artifact-dir:
+    description: Upload root with bin/ (verified product bundle or separate engine-tests).
+    value: ${{ steps.native.outputs.artifact-dir }}
+runs:
+  using: composite
+  steps:
+    - name: Require exact integration input
+      shell: bash
+      env:
+        EGP_WORKSPACE_REF: ${{ inputs.egp_workspace_ref }}
+      run: |
+        if [[ ! "$EGP_WORKSPACE_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          echo "::error::egp_workspace_ref requires a full reviewed integration commit; no branch fallback."
+          exit 2
+        fi
+    - name: Stage integration graph and exact child pins
+      uses: actions/checkout@v7
+      with:
+        repository: ZSG-Studios/EnhancedGodotProject
+        ref: ${{ inputs.egp_workspace_ref }}
+        submodules: recursive
+        path: .egp-data/tests/ci-integration
+        persist-credentials: false
+    - name: Stage current engine graph under test
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ github.repository }}
+        ref: ${{ github.sha }}
+        submodules: recursive
+        path: .egp-data/tests/ci-integration/egp-engine
+        persist-credentials: false
+    - name: Provision exact clean-runner inputs
+      shell: bash
+      env:
+        EGP_WORKSPACE_REF: ${{ inputs.egp_workspace_ref }}
+        EGP_ENGINE_REF: ${{ github.sha }}
+        EGP_PLATFORM: ${{ inputs.platform }}
+        EGP_PROFILE: ${{ inputs.profile }}
+        EGP_MODE: ${{ inputs.mode }}
+      run: |
+        graph="$GITHUB_WORKSPACE/.egp-data/tests/ci-integration"
+        python "$graph/egp-tools/xmake/docs/ci_prerequisites.py" --workspace "$graph" --engine-source "$GITHUB_WORKSPACE" --platform "${EGP_PLATFORM/linuxbsd/linux}" --profile "$EGP_PROFILE" --mode "$EGP_MODE" --workspace-ref "$EGP_WORKSPACE_REF" --engine-ref "$EGP_ENGINE_REF"
+    - name: Compile requested native profile
+      id: native
+      shell: bash
+      env:
+        EGP_PLATFORM: ${{ inputs.platform }}
+        EGP_TARGET: ${{ inputs.target }}
+        EGP_ENGINE_REF: ${{ github.sha }}
+        EGP_PROFILE: ${{ inputs.profile }}
+        EGP_MODE: ${{ inputs.mode }}
+        EGP_MATRIX_OPTIONS: ${{ inputs.legacy-options }}
+      run: |
+        graph="$GITHUB_WORKSPACE/.egp-data/tests/ci-integration"
+        test -f "$graph/egp-tools/xmake/docs/ci.py"
+        echo "EGP_CI_WORKSPACE=$graph" >> "$GITHUB_ENV"
+        echo "EGP_CI_ENGINE_SOURCE=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+        python "$graph/egp-tools/xmake/docs/ci.py" native --workspace "$graph" --engine-source "$GITHUB_WORKSPACE" --platform "$EGP_PLATFORM" --target "$EGP_TARGET" --profile "$EGP_PROFILE" --mode "$EGP_MODE" --engine-ref "$EGP_ENGINE_REF" --options "$EGP_MATRIX_OPTIONS"

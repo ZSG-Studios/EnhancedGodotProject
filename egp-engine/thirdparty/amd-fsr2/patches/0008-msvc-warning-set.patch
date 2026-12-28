@@ -1,0 +1,13 @@
+diff --git a/thirdparty/amd-fsr2/shaders/ffx_core_cpu.h b/thirdparty/amd-fsr2/shaders/ffx_core_cpu.h
+index 3bf0295bf..3805e40b5 100644
+--- a/thirdparty/amd-fsr2/shaders/ffx_core_cpu.h
++++ b/thirdparty/amd-fsr2/shaders/ffx_core_cpu.h
+@@ -33,7 +33,7 @@
+ /// A define to abstract declaration of static variables and functions.
+ ///
+ /// @ingroup CPU
+-#define FFX_STATIC static
++#define FFX_STATIC static inline
+ #endif // #if !defined(FFX_STATIC)
+ 
+ #ifdef __clang__

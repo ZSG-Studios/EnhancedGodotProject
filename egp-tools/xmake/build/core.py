@@ -238,7 +238,7 @@ class Build:
         either cannot be read, so that no editor passes."""
         engine = self.src / "egp-engine"
         name = re.search(r'^name\s*=\s*"([^"]+)"', (engine / "version.py").read_text(encoding="utf-8"), re.M)
-        head = subprocess.run([self.s.git, "-c", f"safe.directory={engine.resolve().as_posix()}", "-C", str(engine),
+        head = subprocess.run([self.s.git, "-c", f"safe.directory={self.src.resolve().as_posix()}", "-C", str(engine),
                                "rev-parse", "HEAD"], capture_output=True, encoding="utf-8", errors="replace",
                               stdin=subprocess.DEVNULL)
         commit = head.stdout.strip()

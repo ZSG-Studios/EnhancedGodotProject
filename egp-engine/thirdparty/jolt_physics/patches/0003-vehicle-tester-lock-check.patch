@@ -1,0 +1,31 @@
+diff --git a/thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp b/thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp
+index 17f302a8c..4eced1304 100644
+--- a/thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp
++++ b/thirdparty/jolt_physics/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp
+@@ -51,6 +51,8 @@ bool VehicleCollisionTesterRay::Collide(PhysicsSystem &inPhysicsSystem, const Ve
+ 				// Lock the body
+ 				BodyLockRead lock(mPhysicsSystem.GetBodyLockInterfaceNoLock(), inResult.mBodyID);
+ 				JPH_ASSERT(lock.Succeeded()); // When this runs all bodies are locked so this should not fail
++				if (!lock.Succeeded())
++					return; // EGP: a body that cannot be locked gives no hit, and the compiler sees that the body below is not null
+ 				const Body *body = &lock.GetBody();
+ 
+ 				if (body->IsSensor())
+@@ -165,6 +167,8 @@ bool VehicleCollisionTesterCastSphere::Collide(PhysicsSystem &inPhysicsSystem, c
+ 				// Lock the body
+ 				BodyLockRead lock(mPhysicsSystem.GetBodyLockInterfaceNoLock(), inResult.mBodyID2);
+ 				JPH_ASSERT(lock.Succeeded()); // When this runs all bodies are locked so this should not fail
++				if (!lock.Succeeded())
++					return; // EGP: a body that cannot be locked gives no hit, and the compiler sees that the body below is not null
+ 				const Body *body = &lock.GetBody();
+ 
+ 				if (body->IsSensor())
+@@ -285,6 +289,8 @@ bool VehicleCollisionTesterCastCylinder::Collide(PhysicsSystem &inPhysicsSystem,
+ 				// Lock the body
+ 				BodyLockRead lock(mPhysicsSystem.GetBodyLockInterfaceNoLock(), inResult.mBodyID2);
+ 				JPH_ASSERT(lock.Succeeded()); // When this runs all bodies are locked so this should not fail
++				if (!lock.Succeeded())
++					return; // EGP: a body that cannot be locked gives no hit, and the compiler sees that the body below is not null
+ 				const Body *body = &lock.GetBody();
+ 
+ 				if (body->IsSensor())

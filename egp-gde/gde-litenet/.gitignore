@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.godot/
+*.user
+*.nupkg
+*.snupkg
+build/

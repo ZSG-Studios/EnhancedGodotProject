@@ -1,0 +1,19 @@
+<!-- Run from egp-gde, with LiteNetManaged set to the managed folder of the built gde_litenet addon: see gde-litenet/README.md. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LiteEntitySystem" HintPath="$(LiteNetManaged)/LiteEntitySystem.dll" />
+    <Reference Include="RefMagic" HintPath="$(LiteNetManaged)/RefMagic.dll" />
+    <Reference Include="LiteNetLib" HintPath="$(LiteNetManaged)/LiteNetLib.dll" />
+    <Reference Include="K4os.Compression.LZ4" HintPath="$(LiteNetManaged)/K4os.Compression.LZ4.dll" />
+  </ItemGroup>
+  <Target Name="NeedsLiteNetManaged" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(LiteNetManaged)/LiteEntitySystem.dll')"
+           Text="Set -p:LiteNetManaged to the managed folder of the built gde_litenet addon." />
+  </Target>
+</Project>

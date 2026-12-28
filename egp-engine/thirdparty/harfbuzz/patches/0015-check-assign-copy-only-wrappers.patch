@@ -1,0 +1,32 @@
+diff --git a/thirdparty/harfbuzz/src/hb-serialize.hh b/thirdparty/harfbuzz/src/hb-serialize.hh
+index b6c209934..292d51a12 100644
+--- a/thirdparty/harfbuzz/src/hb-serialize.hh
++++ b/thirdparty/harfbuzz/src/hb-serialize.hh
+@@ -283,16 +283,21 @@ struct hb_serialize_context_t
+   }
+ 
+   /* check_assign's store.  A target that is or wraps an integer or float
+-   * (HBUINT16, HBFixed, ...) gets an explicit conversion to that type;
+-   * check_equal then flags any change of value.  A class target without
+-   * one (BinSearchHeader) takes the value through its own operator =,
+-   * as upstream does, and check_equal checks the stored length. */
++   * and can be assigned one (HBUINT16, HBFixed, ...) gets an explicit
++   * conversion to that type; check_equal then flags any change of value.
++   * Any other target takes the value through its own operator =, as
++   * upstream does: a class without a wrapped integer (BinSearchHeader),
++   * or a wrapper that only has its copy assignment (OT::Extend, assigned
++   * from another Extend). */
++  template <typename T1>
++  using assign_converts = std::bool_constant<!std::is_class<hb_unwrap_type (T1)>::value &&
++					   std::is_assignable<T1 &, hb_unwrap_type (T1)>::value>;
+   template <typename T1, typename T2,
+-	    hb_enable_if (!std::is_class<hb_unwrap_type (T1)>::value)>
++	    hb_enable_if (assign_converts<T1>::value)>
+   static void assign_converted (T1 &v1, const T2 &v2)
+   { v1 = static_cast<hb_unwrap_type (T1)> (v2); }
+   template <typename T1, typename T2,
+-	    hb_enable_if (std::is_class<hb_unwrap_type (T1)>::value)>
++	    hb_enable_if (!assign_converts<T1>::value)>
+   static void assign_converted (T1 &v1, const T2 &v2)
+   { v1 = v2; }
+ 

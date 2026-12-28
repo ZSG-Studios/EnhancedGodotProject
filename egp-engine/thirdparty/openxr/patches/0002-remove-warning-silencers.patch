@@ -1,0 +1,329 @@
+diff --git a/thirdparty/openxr/src/external/jsoncpp/include/json/reader.h b/thirdparty/openxr/src/external/jsoncpp/include/json/reader.h
+index d745378fc..cdc3315ef 100644
+--- a/thirdparty/openxr/src/external/jsoncpp/include/json/reader.h
++++ b/thirdparty/openxr/src/external/jsoncpp/include/json/reader.h
+@@ -16,13 +16,6 @@
+ #include <stack>
+ #include <string>
+ 
+-// Disable warning C4251: <data member>: <type> needs to have dll-interface to
+-// be used by...
+-#if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-#pragma warning(push)
+-#pragma warning(disable : 4251)
+-#endif // if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-
+ #pragma pack(push)
+ #pragma pack()
+ 
+@@ -430,8 +423,4 @@ JSON_API IStream& operator>>(IStream&, Value&);
+ 
+ #pragma pack(pop)
+ 
+-#if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-#pragma warning(pop)
+-#endif // if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-
+ #endif // JSON_READER_H_INCLUDED
+diff --git a/thirdparty/openxr/src/external/jsoncpp/include/json/value.h b/thirdparty/openxr/src/external/jsoncpp/include/json/value.h
+index c8e1aae2e..93d9a24d9 100644
+--- a/thirdparty/openxr/src/external/jsoncpp/include/json/value.h
++++ b/thirdparty/openxr/src/external/jsoncpp/include/json/value.h
+@@ -46,13 +46,6 @@
+ #include <string>
+ #include <vector>
+ 
+-// Disable warning C4251: <data member>: <type> needs to have dll-interface to
+-// be used by...
+-#if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-#pragma warning(push)
+-#pragma warning(disable : 4251 4275)
+-#endif // if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-
+ #pragma pack(push)
+ #pragma pack()
+ 
+@@ -960,8 +953,4 @@ inline Value& Value::back() { return *(--end()); }
+ 
+ #pragma pack(pop)
+ 
+-#if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-#pragma warning(pop)
+-#endif // if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-
+ #endif // JSON_H_INCLUDED
+diff --git a/thirdparty/openxr/src/external/jsoncpp/include/json/writer.h b/thirdparty/openxr/src/external/jsoncpp/include/json/writer.h
+index 7c56a2107..43449fdbb 100644
+--- a/thirdparty/openxr/src/external/jsoncpp/include/json/writer.h
++++ b/thirdparty/openxr/src/external/jsoncpp/include/json/writer.h
+@@ -13,13 +13,6 @@
+ #include <string>
+ #include <vector>
+ 
+-// Disable warning C4251: <data member>: <type> needs to have dll-interface to
+-// be used by...
+-#if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING) && defined(_MSC_VER)
+-#pragma warning(push)
+-#pragma warning(disable : 4251)
+-#endif // if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-
+ #pragma pack(push)
+ #pragma pack()
+ 
+@@ -164,10 +157,6 @@ public:
+  * \sa Reader, Value
+  * \deprecated Use StreamWriterBuilder.
+  */
+-#if defined(_MSC_VER)
+-#pragma warning(push)
+-#pragma warning(disable : 4996) // Deriving from deprecated class
+-#endif
+ class JSON_API FastWriter : public Writer {
+ public:
+   FastWriter();
+@@ -195,9 +184,6 @@ private:
+   bool dropNullPlaceholders_{false};
+   bool omitEndingLineFeed_{false};
+ };
+-#if defined(_MSC_VER)
+-#pragma warning(pop)
+-#endif
+ 
+ /** \brief Writes a Value in <a HREF="http://www.json.org">JSON</a> format in a
+  *human friendly way.
+@@ -223,10 +209,6 @@ private:
+  * \sa Reader, Value, Value::setComment()
+  * \deprecated Use StreamWriterBuilder.
+  */
+-#if defined(_MSC_VER)
+-#pragma warning(push)
+-#pragma warning(disable : 4996) // Deriving from deprecated class
+-#endif
+ class JSON_API StyledWriter : public Writer {
+ public:
+   StyledWriter();
+@@ -262,9 +244,6 @@ private:
+   unsigned int indentSize_{3};
+   bool addChildValues_{false};
+ };
+-#if defined(_MSC_VER)
+-#pragma warning(pop)
+-#endif
+ 
+ /** \brief Writes a Value in <a HREF="http://www.json.org">JSON</a> format in a
+  human friendly way,
+@@ -291,10 +270,6 @@ private:
+  * \sa Reader, Value, Value::setComment()
+  * \deprecated Use StreamWriterBuilder.
+  */
+-#if defined(_MSC_VER)
+-#pragma warning(push)
+-#pragma warning(disable : 4996) // Deriving from deprecated class
+-#endif
+ class JSON_API StyledStreamWriter {
+ public:
+   /**
+@@ -336,9 +311,6 @@ private:
+   bool addChildValues_ : 1;
+   bool indented_ : 1;
+ };
+-#if defined(_MSC_VER)
+-#pragma warning(pop)
+-#endif
+ 
+ #if defined(JSON_HAS_INT64)
+ String JSON_API valueToString(Int value);
+@@ -361,8 +333,4 @@ JSON_API OStream& operator<<(OStream&, const Value& root);
+ 
+ #pragma pack(pop)
+ 
+-#if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-#pragma warning(pop)
+-#endif // if defined(JSONCPP_DISABLE_DLL_INTERFACE_WARNING)
+-
+ #endif // JSON_WRITER_H_INCLUDED
+diff --git a/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_reader.cpp b/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_reader.cpp
+index 10c97aecb..9379a92e7 100644
+--- a/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_reader.cpp
++++ b/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_reader.cpp
+@@ -37,11 +37,6 @@
+ #endif //_CRT_SECURE_CPP_OVERLOAD_STANDARD_NAMES
+ #endif //_MSC_VER
+ 
+-#if defined(_MSC_VER)
+-// Disable warning about strdup being deprecated.
+-#pragma warning(disable : 4996)
+-#endif
+-
+ // Define JSONCPP_DEPRECATED_STACK_LIMIT as an appropriate integer at compile
+ // time to change the stack limit
+ #if !defined(JSONCPP_DEPRECATED_STACK_LIMIT)
+diff --git a/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_value.cpp b/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_value.cpp
+index 5bd8d9a27..31c8ce4ba 100644
+--- a/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_value.cpp
++++ b/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_value.cpp
+@@ -40,11 +40,6 @@ int JSON_API msvc_pre1900_c99_snprintf(char* outBuf, size_t size,
+ }
+ #endif
+ 
+-// Disable warning C4702 : unreachable code
+-#if defined(_MSC_VER)
+-#pragma warning(disable : 4702)
+-#endif
+-
+ #define JSON_ASSERT_UNREACHABLE assert(false)
+ 
+ namespace Json {
+diff --git a/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_writer.cpp b/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_writer.cpp
+index ee45c43ba..d8cf0f7f7 100644
+--- a/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_writer.cpp
++++ b/thirdparty/openxr/src/external/jsoncpp/src/lib_json/json_writer.cpp
+@@ -78,11 +78,6 @@
+ #endif
+ #endif
+ 
+-#if defined(_MSC_VER)
+-// Disable warning about strdup being deprecated.
+-#pragma warning(disable : 4996)
+-#endif
+-
+ namespace Json {
+ 
+ #if __cplusplus >= 201103L || (defined(_CPPLIB_VER) && _CPPLIB_VER >= 520)
+diff --git a/thirdparty/openxr/src/loader/loader_core.cpp b/thirdparty/openxr/src/loader/loader_core.cpp
+index 6396b56d6..4d5a24bd9 100644
+--- a/thirdparty/openxr/src/loader/loader_core.cpp
++++ b/thirdparty/openxr/src/loader/loader_core.cpp
+@@ -7,10 +7,6 @@
+ // Initial Authors: Mark Young <marky@lunarg.com>, Dave Houlton <daveh@lunarg.com>
+ //
+ 
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif  // defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-
+ #include "api_layer_interface.hpp"
+ #include "exception_handling.hpp"
+ #include "hex_and_handles.h"
+diff --git a/thirdparty/openxr/src/loader/loader_instance.cpp b/thirdparty/openxr/src/loader/loader_instance.cpp
+index 5cda1475f..7027644b8 100644
+--- a/thirdparty/openxr/src/loader/loader_instance.cpp
++++ b/thirdparty/openxr/src/loader/loader_instance.cpp
+@@ -7,10 +7,6 @@
+ // Initial Author: Mark Young <marky@lunarg.com>
+ //
+ 
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif  // defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-
+ #include "loader_instance.hpp"
+ 
+ #include "api_layer_interface.hpp"
+@@ -35,6 +31,14 @@ std::unique_ptr<LoaderInstance>& GetSetCurrentLoaderInstance() {
+     static std::unique_ptr<LoaderInstance> current_loader_instance;
+     return current_loader_instance;
+ }
++
++// Same bytes as strncpy(dst, src, count): copies src up to its terminator or count chars and
++// zero-fills the rest of the count chars. strncpy itself is deprecated by the MSVC CRT (C4996).
++void CopyStringZeroPadded(char* dst, const char* src, size_t count) {
++    const size_t length = strnlen(src, count);
++    memcpy(dst, src, length);
++    memset(dst + length, 0, count - length);
++}
+ }  // namespace
+ 
+ namespace ActiveLoaderInstance {
+@@ -219,8 +223,8 @@ XrResult LoaderInstance::CreateInstance(PFN_xrGetInstanceProcAddr get_instance_p
+                 PFN_xrCreateApiLayerInstance cur_cali_fp = (*layer_interface)->GetCreateApiLayerInstanceFuncPointer();
+ 
+                 // Fill in layer info and link previous (lower) layer fxn pointers
+-                strncpy(next_info_list[ni_index].layerName, (*layer_interface)->LayerName().c_str(),
+-                        XR_MAX_API_LAYER_NAME_SIZE - 1);
++                CopyStringZeroPadded(next_info_list[ni_index].layerName, (*layer_interface)->LayerName().c_str(),
++                                     XR_MAX_API_LAYER_NAME_SIZE - 1);
+                 next_info_list[ni_index].layerName[XR_MAX_API_LAYER_NAME_SIZE - 1] = '\0';
+                 next_info_list[ni_index].next = topmost_nextinfo;
+                 next_info_list[ni_index].nextGetInstanceProcAddr = topmost_gipa;
+diff --git a/thirdparty/openxr/src/loader/manifest_file.cpp b/thirdparty/openxr/src/loader/manifest_file.cpp
+index 0a246edb3..f5cb567d9 100644
+--- a/thirdparty/openxr/src/loader/manifest_file.cpp
++++ b/thirdparty/openxr/src/loader/manifest_file.cpp
+@@ -7,10 +7,6 @@
+ // Initial Authors: Mark Young <marky@lunarg.com>, Dave Houlton <daveh@lunarg.com>
+ //
+ 
+-#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif  // defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+-
+ #include "manifest_file.hpp"
+ 
+ #ifdef OPENXR_HAVE_COMMON_CONFIG
+@@ -500,8 +496,14 @@ bool ManifestFile::IsValidJson(const Json::Value &root_node, JsonVersion &versio
+         return false;
+     }
+     std::string file_format = root_node["file_format_version"].asString();
++    // sscanf is deprecated by the MSVC CRT (C4996); sscanf_s reads integers identically.
++#ifdef _MSC_VER
++    const int num_fields =
++        sscanf_s(file_format.c_str(), "%" SCNu32 ".%" SCNu32 ".%" SCNu32, &version.major, &version.minor, &version.patch);
++#else
+     const int num_fields =
+         sscanf(file_format.c_str(), "%" SCNu32 ".%" SCNu32 ".%" SCNu32, &version.major, &version.minor, &version.patch);
++#endif
+
+     // Only version 1.0.0 is defined currently.  Eventually we may have more version, but
+     // some of the versions may only be valid for layers or runtimes specifically.
+@@ -491,6 +492,14 @@ bool ManifestFile::IsValidJson(const Json::Value &root_node, JsonVersion &versio
+     return true;
+ }
+ 
++// Same bytes as strncpy(dst, src, count): copies src up to its terminator or count chars and
++// zero-fills the rest of the count chars. strncpy itself is deprecated by the MSVC CRT (C4996).
++static void CopyStringZeroPadded(char* dst, const char* src, size_t count) {
++    const size_t length = strnlen(src, count);
++    memcpy(dst, src, length);
++    memset(dst + length, 0, count - length);
++}
++
+ static void GetExtensionProperties(const std::vector<ExtensionListing> &extensions, std::vector<XrExtensionProperties> &props) {
+     for (const auto &ext : extensions) {
+         auto it =
+@@ -500,7 +509,7 @@ static void GetExtensionProperties(const std::vector<ExtensionListing> &extensio
+         } else {
+             XrExtensionProperties prop{};
+             prop.type = XR_TYPE_EXTENSION_PROPERTIES;
+-            strncpy(prop.extensionName, ext.name.c_str(), XR_MAX_EXTENSION_NAME_SIZE - 1);
++            CopyStringZeroPadded(prop.extensionName, ext.name.c_str(), XR_MAX_EXTENSION_NAME_SIZE - 1);
+             prop.extensionName[XR_MAX_EXTENSION_NAME_SIZE - 1] = '\0';
+             prop.extensionVersion = ext.extension_version;
+             props.push_back(prop);
+@@ -854,7 +863,12 @@ void ApiLayerManifestFile::CreateIfValid(ManifestFileType type, const std::strin
+     std::string layer_name = layer_root_node["name"].asString();
+     std::string api_version_string = layer_root_node["api_version"].asString();
+     JsonVersion api_version = {};
++    // sscanf is deprecated by the MSVC CRT (C4996); sscanf_s reads integers identically.
++#ifdef _MSC_VER
++    const int num_fields = sscanf_s(api_version_string.c_str(), "%" SCNu32 ".%" SCNu32, &api_version.major, &api_version.minor);
++#else
+     const int num_fields = sscanf(api_version_string.c_str(), "%" SCNu32 ".%" SCNu32, &api_version.major, &api_version.minor);
++#endif
+     api_version.patch = 0;
+ 
+     if ((num_fields != 2) || (api_version.major == 0 && api_version.minor == 0) ||
+@@ -956,11 +970,11 @@ bool ApiLayerManifestFile::LocateLibraryInAssets(const std::string & /* json_fil
+ void ApiLayerManifestFile::PopulateApiLayerProperties(XrApiLayerProperties &props) const {
+     props.layerVersion = _implementation_version;
+     props.specVersion = XR_MAKE_VERSION(_api_version.major, _api_version.minor, _api_version.patch);
+-    strncpy(props.layerName, _layer_name.c_str(), XR_MAX_API_LAYER_NAME_SIZE - 1);
++    CopyStringZeroPadded(props.layerName, _layer_name.c_str(), XR_MAX_API_LAYER_NAME_SIZE - 1);
+     if (_layer_name.size() >= XR_MAX_API_LAYER_NAME_SIZE - 1) {
+         props.layerName[XR_MAX_API_LAYER_NAME_SIZE - 1] = '\0';
+     }
+-    strncpy(props.description, _description.c_str(), XR_MAX_API_LAYER_DESCRIPTION_SIZE - 1);
++    CopyStringZeroPadded(props.description, _description.c_str(), XR_MAX_API_LAYER_DESCRIPTION_SIZE - 1);
+     if (_description.size() >= XR_MAX_API_LAYER_DESCRIPTION_SIZE - 1) {
+         props.description[XR_MAX_API_LAYER_DESCRIPTION_SIZE - 1] = '\0';
+     }

@@ -1,0 +1,1728 @@
+diff --git a/thirdparty/libwebp/sharpyuv/sharpyuv.c b/thirdparty/libwebp/sharpyuv/sharpyuv.c
+index 2247a96..a7d1d1f 100644
+--- a/thirdparty/libwebp/sharpyuv/sharpyuv.c
++++ b/thirdparty/libwebp/sharpyuv/sharpyuv.c
+@@ -55,7 +55,7 @@ typedef uint16_t fixed_y_t;  // unsigned type with extra precision for W
+ 
+ static fixed_y_t clip_bit_depth(int y, int bit_depth) {
+   const int max = (1 << bit_depth) - 1;
+-  return (!(y & ~max)) ? (fixed_y_t)y : (y < 0) ? 0 : max;
++  return (fixed_y_t)((!(y & ~max)) ? y : (y < 0) ? 0 : max);
+ }
+ 
+ //------------------------------------------------------------------------------
+@@ -145,7 +145,7 @@ static void StoreGray(const fixed_y_t* WEBP_COUNTED_BY(3 * w) rgb,
+   int i = 0;
+   assert(w > 0);
+   do {
+-    y[i] = SharpYuvRGBToGray(rgb[0 * w_size + i], rgb[1 * w_size + i],
++    y[i] = (fixed_y_t)SharpYuvRGBToGray(rgb[0 * w_size + i], rgb[1 * w_size + i],
+                              rgb[2 * w_size + i]);
+   } while (++i < w);
+ }
+@@ -180,9 +180,9 @@ static void ImportOneRow(const uint8_t* const r_ptr, const uint8_t* const g_ptr,
+   if (rgb_bit_depth == 8) {
+     do {
+       const ptrdiff_t off = (ptrdiff_t)i * step;
+-      dst[i + 0 * w_size] = Shift(r_ptr[off], shift);
+-      dst[i + 1 * w_size] = Shift(g_ptr[off], shift);
+-      dst[i + 2 * w_size] = Shift(b_ptr[off], shift);
++      dst[i + 0 * w_size] = (fixed_y_t)Shift(r_ptr[off], shift);
++      dst[i + 1 * w_size] = (fixed_y_t)Shift(g_ptr[off], shift);
++      dst[i + 2 * w_size] = (fixed_y_t)Shift(b_ptr[off], shift);
+     } while (++i < pic_width);
+   } else if (rgb_bit_depth < 16) {
+     do {
+@@ -190,9 +190,9 @@ static void ImportOneRow(const uint8_t* const r_ptr, const uint8_t* const g_ptr,
+       int r = ((const uint16_t*)r_ptr)[off];
+       int g = ((const uint16_t*)g_ptr)[off];
+       int b = ((const uint16_t*)b_ptr)[off];
+-      dst[i + 0 * w_size] = Shift(r > max_val ? max_val : r, shift);
+-      dst[i + 1 * w_size] = Shift(g > max_val ? max_val : g, shift);
+-      dst[i + 2 * w_size] = Shift(b > max_val ? max_val : b, shift);
++      dst[i + 0 * w_size] = (fixed_y_t)Shift(r > max_val ? max_val : r, shift);
++      dst[i + 1 * w_size] = (fixed_y_t)Shift(g > max_val ? max_val : g, shift);
++      dst[i + 2 * w_size] = (fixed_y_t)Shift(b > max_val ? max_val : b, shift);
+     } while (++i < pic_width);
+   } else {  // rgb_bit_depth == 16
+     do {
+@@ -200,9 +200,9 @@ static void ImportOneRow(const uint8_t* const r_ptr, const uint8_t* const g_ptr,
+       int r = ((const uint16_t*)r_ptr)[off];
+       int g = ((const uint16_t*)g_ptr)[off];
+       int b = ((const uint16_t*)b_ptr)[off];
+-      dst[i + 0 * w_size] = Shift(r, shift);
+-      dst[i + 1 * w_size] = Shift(g, shift);
+-      dst[i + 2 * w_size] = Shift(b, shift);
++      dst[i + 0 * w_size] = (fixed_y_t)Shift(r, shift);
++      dst[i + 1 * w_size] = (fixed_y_t)Shift(g, shift);
++      dst[i + 2 * w_size] = (fixed_y_t)Shift(b, shift);
+     } while (++i < pic_width);
+   }
+ 
+diff --git a/thirdparty/libwebp/sharpyuv/sharpyuv_gamma.c b/thirdparty/libwebp/sharpyuv/sharpyuv_gamma.c
+index 495022a..3b5f03d 100644
+--- a/thirdparty/libwebp/sharpyuv/sharpyuv_gamma.c
++++ b/thirdparty/libwebp/sharpyuv/sharpyuv_gamma.c
+@@ -423,7 +423,7 @@ uint16_t SharpYuvLinearToGamma(uint32_t v, int bit_depth,
+       linear = FromLinearSmpte240(v_float);
+       break;
+     case kSharpYuvTransferFunctionLinear:
+-      return v;
++      return (uint16_t)v;
+     case kSharpYuvTransferFunctionLog100:
+       linear = FromLinearLog100(v_float);
+       break;
+diff --git a/thirdparty/libwebp/sharpyuv/sharpyuv_sse2.c b/thirdparty/libwebp/sharpyuv/sharpyuv_sse2.c
+index 5858039..96b9847 100644
+--- a/thirdparty/libwebp/sharpyuv/sharpyuv_sse2.c
++++ b/thirdparty/libwebp/sharpyuv/sharpyuv_sse2.c
+@@ -23,7 +23,7 @@
+ WEBP_ASSUME_UNSAFE_INDEXABLE_ABI
+ 
+ static uint16_t clip_SSE2(int v, int max) {
+-  return (v < 0) ? 0 : (v > max) ? max : (uint16_t)v;
++  return (uint16_t)((v < 0) ? 0 : (v > max) ? max : v);
+ }
+ 
+ static uint64_t SharpYuvUpdateY_SSE2(const uint16_t* WEBP_RESTRICT ref,
+@@ -35,7 +35,7 @@ static uint64_t SharpYuvUpdateY_SSE2(const uint16_t* WEBP_RESTRICT ref,
+   uint32_t tmp[4];
+   int i;
+   const __m128i zero = _mm_setzero_si128();
+-  const __m128i max = _mm_set1_epi16(max_y);
++  const __m128i max = _mm_set1_epi16((short)max_y);
+   const __m128i one = _mm_set1_epi16(1);
+   __m128i sum = zero;
+ 
+@@ -89,7 +89,7 @@ static void SharpYuvFilterRow16_SSE2(const int16_t* A, const int16_t* B,
+   const int max_y = (1 << bit_depth) - 1;
+   int i;
+   const __m128i kCst8 = _mm_set1_epi16(8);
+-  const __m128i max = _mm_set1_epi16(max_y);
++  const __m128i max = _mm_set1_epi16((short)max_y);
+   const __m128i zero = _mm_setzero_si128();
+   for (i = 0; i + 8 <= len; i += 8) {
+     const __m128i a0 = _mm_loadu_si128((const __m128i*)(A + i + 0));
+@@ -145,7 +145,7 @@ static void SharpYuvFilterRow32_SSE2(const int16_t* A, const int16_t* B,
+   const int max_y = (1 << bit_depth) - 1;
+   int i;
+   const __m128i kCst8 = _mm_set1_epi32(8);
+-  const __m128i max = _mm_set1_epi16(max_y);
++  const __m128i max = _mm_set1_epi16((short)max_y);
+   const __m128i zero = _mm_setzero_si128();
+   for (i = 0; i + 4 <= len; i += 4) {
+     const __m128i a0 = s16_to_s32(_mm_loadl_epi64((const __m128i*)(A + i + 0)));
+diff --git a/thirdparty/libwebp/src/dec/frame_dec.c b/thirdparty/libwebp/src/dec/frame_dec.c
+index 89bfde9..64d02fb 100644
+--- a/thirdparty/libwebp/src/dec/frame_dec.c
++++ b/thirdparty/libwebp/src/dec/frame_dec.c
+@@ -327,13 +327,13 @@ static void PrecomputeFilterStrengths(VP8Decoder* const dec) {
+             }
+           }
+           if (ilevel < 1) ilevel = 1;
+-          info->f_ilevel = ilevel;
+-          info->f_limit = 2 * level + ilevel;
++          info->f_ilevel = (uint8_t)ilevel;
++          info->f_limit = (uint8_t)(2 * level + ilevel);
+           info->hev_thresh = (level >= 40) ? 2 : (level >= 15) ? 1 : 0;
+         } else {
+           info->f_limit = 0;  // no filtering
+         }
+-        info->f_inner = i4x4;
++        info->f_inner = (uint8_t)i4x4;
+       }
+     }
+   }
+@@ -393,7 +393,7 @@ static void Dither8x8(VP8Random* const rg, uint8_t* dst, int bps, int amp) {
+   uint8_t dither[64];
+   int i;
+   for (i = 0; i < 8 * 8; ++i) {
+-    dither[i] = VP8RandomBits2(rg, VP8_DITHER_AMP_BITS + 1, amp);
++    dither[i] = (uint8_t)VP8RandomBits2(rg, VP8_DITHER_AMP_BITS + 1, amp);
+   }
+   VP8DitherCombine8x8(dither, dst, bps);
+ }
+diff --git a/thirdparty/libwebp/src/dec/io_dec.c b/thirdparty/libwebp/src/dec/io_dec.c
+index 5fea221..35bbc25 100644
+--- a/thirdparty/libwebp/src/dec/io_dec.c
++++ b/thirdparty/libwebp/src/dec/io_dec.c
+@@ -226,7 +226,7 @@ static int EmitAlphaRGBA4444(const VP8Io* const io, WebPDecParams* const p,
+       for (i = 0; i < mb_w; ++i) {
+         // Fill in the alpha value (converted to 4 bits).
+         const uint32_t alpha_value = alpha[i] >> 4;
+-        alpha_dst[2 * i] = (alpha_dst[2 * i] & 0xf0) | alpha_value;
++        alpha_dst[2 * i] = (uint8_t)((alpha_dst[2 * i] & 0xf0) | alpha_value);
+         alpha_mask &= alpha_value;
+       }
+       alpha += io->width;
+@@ -485,7 +485,7 @@ static int ExportAlphaRGBA4444(WebPDecParams* const p, int y_pos,
+     for (i = 0; i < width; ++i) {
+       // Fill in the alpha value (converted to 4 bits).
+       const uint32_t alpha_value = p->scaler_a->dst[i] >> 4;
+-      alpha_dst[2 * i] = (alpha_dst[2 * i] & 0xf0) | alpha_value;
++      alpha_dst[2 * i] = (uint8_t)((alpha_dst[2 * i] & 0xf0) | alpha_value);
+       alpha_mask &= alpha_value;
+     }
+     alpha_dst += buf->stride;
+diff --git a/thirdparty/libwebp/src/dec/tree_dec.c b/thirdparty/libwebp/src/dec/tree_dec.c
+index 8b5aff8..f152b65 100644
+--- a/thirdparty/libwebp/src/dec/tree_dec.c
++++ b/thirdparty/libwebp/src/dec/tree_dec.c
+@@ -266,14 +266,16 @@ static void ParseIntraMode(VP8BitReader* const br, VP8Decoder* const dec,
+   // to decode more than 1 keyframe.
+   if (dec->segment_hdr.update_map) {
+     // Hardcoded tree parsing
+-    block->segment =
++    block->segment = (uint8_t)(
+         !VP8GetBit(br, dec->proba.segments[0], "segments")
+             ? VP8GetBit(br, dec->proba.segments[1], "segments")
+-            : VP8GetBit(br, dec->proba.segments[2], "segments") + 2;
++            : VP8GetBit(br, dec->proba.segments[2], "segments") + 2);
+   } else {
+     block->segment = 0;  // default for intra
+   }
+-  if (dec->use_skip_proba) block->skip = VP8GetBit(br, dec->skip_p, "skip");
++  if (dec->use_skip_proba) {
++    block->skip = (uint8_t)VP8GetBit(br, dec->skip_p, "skip");
++  }
+ 
+   block->is_i4x4 = !VP8GetBit(br, 145, "block-size");
+   if (!block->is_i4x4) {
+@@ -282,7 +284,7 @@ static void ParseIntraMode(VP8BitReader* const br, VP8Decoder* const dec,
+         VP8GetBit(br, 156, "pred-modes")
+             ? (VP8GetBit(br, 128, "pred-modes") ? TM_PRED : H_PRED)
+             : (VP8GetBit(br, 163, "pred-modes") ? V_PRED : DC_PRED);
+-    block->imodes[0] = ymode;
++    block->imodes[0] = (uint8_t)ymode;
+     WEBP_UNSAFE_MEMSET(top, ymode, 4 * sizeof(*top));
+     WEBP_UNSAFE_MEMSET(left, ymode, 4 * sizeof(*left));
+   } else {
+@@ -319,11 +321,11 @@ static void ParseIntraMode(VP8BitReader* const br, VP8Decoder* const dec,
+                                      ? B_HD_PRED
+                                      : B_HU_PRED)));
+ #endif  // USE_GENERIC_TREE
+-        top[x] = ymode;
++        top[x] = (uint8_t)ymode;
+       }
+       WEBP_UNSAFE_MEMCPY(modes, top, 4 * sizeof(*top));
+       modes += 4;
+-      left[y] = ymode;
++      left[y] = (uint8_t)ymode;
+     }
+   }
+   // Hardcoded UVMode decision tree
+@@ -461,7 +463,7 @@ void VP8ParseProba(VP8BitReader* const br, VP8Decoder* const dec) {
+               VP8GetBit(br, CoeffsUpdateProba[t][b][c][p], "global-header")
+                   ? VP8GetValue(br, 8, "global-header")
+                   : CoeffsProba0[t][b][c][p];
+-          proba->bands[t][b].probas[c][p] = v;
++          proba->bands[t][b].probas[c][p] = (uint8_t)v;
+         }
+       }
+     }
+@@ -471,6 +473,6 @@ void VP8ParseProba(VP8BitReader* const br, VP8Decoder* const dec) {
+   }
+   dec->use_skip_proba = VP8Get(br, "global-header");
+   if (dec->use_skip_proba) {
+-    dec->skip_p = VP8GetValue(br, 8, "global-header");
++    dec->skip_p = (uint8_t)VP8GetValue(br, 8, "global-header");
+   }
+ }
+diff --git a/thirdparty/libwebp/src/dec/vp8_dec.c b/thirdparty/libwebp/src/dec/vp8_dec.c
+index 0434297..6c46ea7 100644
+--- a/thirdparty/libwebp/src/dec/vp8_dec.c
++++ b/thirdparty/libwebp/src/dec/vp8_dec.c
+@@ -187,23 +187,22 @@ WEBP_NODISCARD static int ParseSegmentHeader(VP8BitReader* br,
+       int s;
+       hdr->absolute_delta = VP8Get(br, "global-header");
+       for (s = 0; s < NUM_MB_SEGMENTS; ++s) {
+-        hdr->quantizer[s] = VP8Get(br, "global-header")
++        hdr->quantizer[s] = (int8_t)(VP8Get(br, "global-header")
+                                 ? VP8GetSignedValue(br, 7, "global-header")
+-                                : 0;
++                                : 0);
+       }
+       for (s = 0; s < NUM_MB_SEGMENTS; ++s) {
+-        hdr->filter_strength[s] =
+-            VP8Get(br, "global-header")
++        hdr->filter_strength[s] = (int8_t)(VP8Get(br, "global-header")
+                 ? VP8GetSignedValue(br, 6, "global-header")
+-                : 0;
++                : 0);
+       }
+     }
+     if (hdr->update_map) {
+       int s;
+       for (s = 0; s < MB_FEATURE_TREE_PROBS; ++s) {
+-        proba->segments[s] = VP8Get(br, "global-header")
++        proba->segments[s] = (uint8_t)(VP8Get(br, "global-header")
+                                  ? VP8GetValue(br, 8, "global-header")
+-                                 : 255u;
++                                 : 255u);
+       }
+     }
+   } else {
+@@ -387,8 +386,8 @@ int VP8GetHeaders(VP8Decoder* const dec, VP8Io* const io) {
+   buf_size -= frm_hdr->partition_length;
+ 
+   if (frm_hdr->key_frame) {
+-    pic_hdr->colorspace = VP8Get(br, "global-header");
+-    pic_hdr->clamp_type = VP8Get(br, "global-header");
++    pic_hdr->colorspace = (uint8_t)VP8Get(br, "global-header");
++    pic_hdr->clamp_type = (uint8_t)VP8Get(br, "global-header");
+   }
+   if (!ParseSegmentHeader(br, &dec->segment_hdr, &dec->proba)) {
+     return VP8SetError(dec, VP8_STATUS_BITSTREAM_ERROR,
+@@ -550,7 +549,7 @@ WEBP_NODISCARD static int ParseResiduals(VP8Decoder* const dec, VP8MB* const mb,
+   const VP8QuantMatrix* const q = &dec->dqm[block->segment];
+   int16_t* dst = block->coeffs;
+   VP8MB* const left_mb = dec->mb_info - 1;
+-  uint8_t tnz, lnz;
++  uint32_t tnz, lnz;
+   uint32_t non_zero_y = 0;
+   uint32_t non_zero_uv = 0;
+   int x, y, ch;
+@@ -567,7 +566,7 @@ WEBP_NODISCARD static int ParseResiduals(VP8Decoder* const dec, VP8MB* const mb,
+       VP8TransformWHT(dc, dst);
+     } else {  // only DC is non-zero -> inlined simplified transform
+       int i;
+-      const int dc0 = (dc[0] + 3) >> 3;
++      const int16_t dc0 = (int16_t)((dc[0] + 3) >> 3);
+       for (i = 0; i < 16 * 16; i += 16) dst[i] = dc0;
+     }
+     first = 1;
+@@ -619,8 +618,8 @@ WEBP_NODISCARD static int ParseResiduals(VP8Decoder* const dec, VP8MB* const mb,
+     out_t_nz |= (tnz << 4) << ch;
+     out_l_nz |= (lnz & 0xf0) << ch;
+   }
+-  mb->nz = out_t_nz;
+-  left_mb->nz = out_l_nz;
++  mb->nz = (uint8_t)out_t_nz;
++  left_mb->nz = (uint8_t)out_l_nz;
+ 
+   block->non_zero_y = non_zero_y;
+   block->non_zero_uv = non_zero_uv;
+@@ -628,7 +627,7 @@ WEBP_NODISCARD static int ParseResiduals(VP8Decoder* const dec, VP8MB* const mb,
+   // We look at the mode-code of each block and check if some blocks have less
+   // than three non-zero coeffs (code < 2). This is to avoid dithering flat and
+   // empty blocks.
+-  block->dither = (non_zero_uv & 0xaaaa) ? 0 : q->dither;
++  block->dither = (uint8_t)((non_zero_uv & 0xaaaa) ? 0 : q->dither);
+ 
+   return !(non_zero_y | non_zero_uv);  // will be used for further optimization
+ }
+diff --git a/thirdparty/libwebp/src/dec/vp8l_dec.c b/thirdparty/libwebp/src/dec/vp8l_dec.c
+index 3eff1e6..b0c6160 100644
+--- a/thirdparty/libwebp/src/dec/vp8l_dec.c
++++ b/thirdparty/libwebp/src/dec/vp8l_dec.c
+@@ -1478,7 +1478,7 @@ WEBP_NODISCARD static int DecodeAlphaData(VP8LDecoder* const dec,
+       VP8LFillBitWindow(br);
+       code = ReadSymbol(htree_group->htrees[GREEN], green_mask, br);
+       if (code < NUM_LITERAL_CODES) {  // Literal
+-        *src = code;
++        *src = (uint8_t)code;
+         ++src;
+       } else if (code < len_code_limit) {  // Backward reference
+         int dist_code, dist;
+diff --git a/thirdparty/libwebp/src/dsp/alpha_processing.c b/thirdparty/libwebp/src/dsp/alpha_processing.c
+index a31061d..4dee012 100644
+--- a/thirdparty/libwebp/src/dsp/alpha_processing.c
++++ b/thirdparty/libwebp/src/dsp/alpha_processing.c
+@@ -30,10 +30,10 @@
+ #define HALF ((1u << MFIX) >> 1)
+ #define KINV_255 ((1u << MFIX) / 255u)
+ 
+-static uint32_t Mult(uint8_t x, uint32_t mult) {
++static uint8_t Mult(uint8_t x, uint32_t mult) {
+   const uint32_t v = (x * mult + HALF) >> MFIX;
+   assert(v <= 255);  // <- 24bit precision is enough to ensure that.
+-  return v;
++  return (uint8_t)v;
+ }
+ 
+ #if (USE_TABLES_FOR_ALPHA_MULT == 1)
+@@ -151,9 +151,9 @@ void WebPMultARGBRow_C(uint32_t* const ptr, int width, int inverse) {
+         const uint32_t alpha = (argb >> 24) & 0xff;
+         const uint32_t scale = GetScale(alpha, inverse);
+         uint32_t out = argb & 0xff000000u;
+-        out |= Mult(argb >> 0, scale) << 0;
+-        out |= Mult(argb >> 8, scale) << 8;
+-        out |= Mult(argb >> 16, scale) << 16;
++        out |= Mult((uint8_t)(argb >> 0), scale) << 0;
++        out |= Mult((uint8_t)(argb >> 8), scale) << 8;
++        out |= Mult((uint8_t)(argb >> 16), scale) << 16;
+         ptr[x] = out;
+       }
+     }
+@@ -220,10 +220,10 @@ void WebPMultRows(uint8_t* WEBP_RESTRICT ptr, int stride,
+ // one can use instead: (x * a * 65793 + (1 << 23)) >> 24
+ #if 1  // (int)(x * a / 255.)
+ #define MULTIPLIER(a) ((a) * 32897U)
+-#define PREMULTIPLY(x, m) (((x) * (m)) >> 23)
++#define PREMULTIPLY(x, m) ((uint8_t)(((x) * (m)) >> 23))
+ #else  // (int)(x * a / 255. + .5)
+ #define MULTIPLIER(a) ((a) * 65793U)
+-#define PREMULTIPLY(x, m) (((x) * (m) + (1U << 23)) >> 24)
++#define PREMULTIPLY(x, m) ((uint8_t)(((x) * (m) + (1U << 23)) >> 24))
+ #endif
+ 
+ #if !WEBP_NEON_OMIT_C_CODE
+@@ -262,7 +262,7 @@ static WEBP_INLINE uint8_t dither_lo(uint8_t x) {
+ }
+ 
+ static WEBP_INLINE uint8_t multiply(uint8_t x, uint32_t m) {
+-  return (x * m) >> 16;
++  return (uint8_t)((x * m) >> 16);
+ }
+ 
+ static WEBP_INLINE void ApplyAlphaMultiply4444_C(uint8_t* rgba4444, int w,
+@@ -271,8 +271,8 @@ static WEBP_INLINE void ApplyAlphaMultiply4444_C(uint8_t* rgba4444, int w,
+   while (h-- > 0) {
+     int i;
+     for (i = 0; i < w; ++i) {
+-      const uint32_t rg = rgba4444[2 * i + rg_byte_pos];
+-      const uint32_t ba = rgba4444[2 * i + (rg_byte_pos ^ 1)];
++      const uint8_t rg = rgba4444[2 * i + rg_byte_pos];
++      const uint8_t ba = rgba4444[2 * i + (rg_byte_pos ^ 1)];
+       const uint8_t a = ba & 0x0f;
+       const uint32_t mult = MULTIPLIER(a);
+       const uint8_t r = multiply(dither_hi(rg), mult);
+@@ -304,7 +304,7 @@ static int DispatchAlpha_C(const uint8_t* WEBP_RESTRICT alpha, int alpha_stride,
+ 
+   for (j = 0; j < height; ++j) {
+     for (i = 0; i < width; ++i) {
+-      const uint32_t alpha_value = alpha[i];
++      const uint8_t alpha_value = alpha[i];
+       dst[4 * i] = alpha_value;
+       alpha_mask &= alpha_value;
+     }
+@@ -350,7 +350,7 @@ static int ExtractAlpha_C(const uint8_t* WEBP_RESTRICT argb, int argb_stride,
+ static void ExtractGreen_C(const uint32_t* WEBP_RESTRICT argb,
+                            uint8_t* WEBP_RESTRICT alpha, int size) {
+   int i;
+-  for (i = 0; i < size; ++i) alpha[i] = argb[i] >> 8;
++  for (i = 0; i < size; ++i) alpha[i] = (uint8_t)(argb[i] >> 8);
+ }
+ #endif  // !WEBP_NEON_OMIT_C_CODE
+ 
+diff --git a/thirdparty/libwebp/src/dsp/alpha_processing_sse2.c b/thirdparty/libwebp/src/dsp/alpha_processing_sse2.c
+index aabb59d..682b307 100644
+--- a/thirdparty/libwebp/src/dsp/alpha_processing_sse2.c
++++ b/thirdparty/libwebp/src/dsp/alpha_processing_sse2.c
+@@ -81,7 +81,7 @@ static int DispatchAlpha_SSE2(const uint8_t* WEBP_RESTRICT alpha,
+       i += 8;
+     }
+     for (; i < width; ++i) {
+-      const uint32_t alpha_value = alpha[i];
++      const uint8_t alpha_value = alpha[i];
+       dst[4 * i] = alpha_value;
+       alpha_and &= alpha_value;
+     }
+@@ -154,7 +154,7 @@ static int ExtractAlpha_SSE2(const uint8_t* WEBP_RESTRICT argb, int argb_stride,
+       src += 2;
+     }
+     for (; i < width; ++i) {
+-      const uint32_t alpha_value = argb[4 * i];
++      const uint8_t alpha_value = argb[4 * i];
+       alpha[i] = alpha_value;
+       alpha_and &= alpha_value;
+     }
+@@ -203,14 +203,14 @@ static void ExtractGreen_SSE2(const uint32_t* WEBP_RESTRICT argb,
+     _mm_storel_epi64((__m128i*)&alpha[i], e);
+     i += 8;
+   }
+-  for (; i < size; ++i) alpha[i] = argb[i] >> 8;
++  for (; i < size; ++i) alpha[i] = (uint8_t)(argb[i] >> 8);
+ }
+ 
+ //------------------------------------------------------------------------------
+ // Non-dither premultiplied modes
+ 
+ #define MULTIPLIER(a) ((a) * 0x8081)
+-#define PREMULTIPLY(x, m) (((x) * (m)) >> 23)
++#define PREMULTIPLY(x, m) ((uint8_t)(((x) * (m)) >> 23))
+ 
+ // We can't use a 'const int' for the SHUFFLE value, because it has to be an
+ // immediate in the _mm_shufflexx_epi16() instruction. We really need a macro.
+@@ -241,7 +241,7 @@ static void ExtractGreen_SSE2(const uint32_t* WEBP_RESTRICT argb,
+ static void ApplyAlphaMultiply_SSE2(uint8_t* rgba, int alpha_first, int w,
+                                     int h, int stride) {
+   const __m128i zero = _mm_setzero_si128();
+-  const __m128i kMult = _mm_set1_epi16((short)0x8081);
++  const __m128i kMult = _mm_set1_epi16(0x8081 - 0x10000);
+   const __m128i kMask = _mm_set_epi16(0, 0xff, 0xff, 0, 0, 0xff, 0xff, 0);
+   const int kSpan = 4;
+   while (h-- > 0) {
+@@ -277,7 +277,7 @@ static void ApplyAlphaMultiply_SSE2(uint8_t* rgba, int alpha_first, int w,
+ // Alpha detection
+ 
+ static int HasAlpha8b_SSE2(const uint8_t* src, int length) {
+-  const __m128i all_0xff = _mm_set1_epi8((char)0xff);
++  const __m128i all_0xff = _mm_set1_epi8(0xff - 0x100);
+   int i = 0;
+   for (; i + 16 <= length; i += 16) {
+     const __m128i v = _mm_loadu_si128((const __m128i*)(src + i));
+@@ -293,7 +293,7 @@ static int HasAlpha8b_SSE2(const uint8_t* src, int length) {
+ 
+ static int HasAlpha32b_SSE2(const uint8_t* src, int length) {
+   const __m128i alpha_mask = _mm_set1_epi32(0xff);
+-  const __m128i all_0xff = _mm_set1_epi8((char)0xff);
++  const __m128i all_0xff = _mm_set1_epi8(0xff - 0x100);
+   int i = 0;
+   // We don't know if we can access the last 3 bytes after the last alpha
+   // value 'src[4 * length - 4]' (because we don't know if alpha is the first
+diff --git a/thirdparty/libwebp/src/dsp/alpha_processing_sse41.c b/thirdparty/libwebp/src/dsp/alpha_processing_sse41.c
+index f4183c4..952bd48 100644
+--- a/thirdparty/libwebp/src/dsp/alpha_processing_sse41.c
++++ b/thirdparty/libwebp/src/dsp/alpha_processing_sse41.c
+@@ -65,7 +65,7 @@ static int ExtractAlpha_SSE41(const uint8_t* WEBP_RESTRICT argb,
+       src += 4;
+     }
+     for (; i < width; ++i) {
+-      const uint32_t alpha_value = argb[4 * i];
++      const uint8_t alpha_value = argb[4 * i];
+       alpha[i] = alpha_value;
+       alpha_and &= alpha_value;
+     }
+diff --git a/thirdparty/libwebp/src/dsp/cost.c b/thirdparty/libwebp/src/dsp/cost.c
+index 2fd45ce..6e4b793 100644
+--- a/thirdparty/libwebp/src/dsp/cost.c
++++ b/thirdparty/libwebp/src/dsp/cost.c
+@@ -238,7 +238,7 @@ const uint8_t VP8EncBands[16 + 1] = {
+ static int GetResidualCost_C(int ctx0, const VP8Residual* const res) {
+   int n = res->first;
+   // should be prob[VP8EncBands[n]], but it's equivalent for n=0 or 1
+-  const int p0 = res->prob[n][ctx0][0];
++  const uint8_t p0 = res->prob[n][ctx0][0];
+   CostArrayPtr const costs = res->costs;
+   const uint16_t* t = costs[n][ctx0];
+   // bit_cost(1, p0) is already incorporated in t[] tables, but only if ctx != 0
+@@ -263,7 +263,7 @@ static int GetResidualCost_C(int ctx0, const VP8Residual* const res) {
+     if (n < 15) {
+       const int b = VP8EncBands[n + 1];
+       const int ctx = (v == 1) ? 1 : 2;
+-      const int last_p0 = res->prob[b][ctx][0];
++      const uint8_t last_p0 = res->prob[b][ctx][0];
+       cost += VP8BitCost(0, last_p0);
+     }
+   }
+diff --git a/thirdparty/libwebp/src/dsp/cost_sse2.c b/thirdparty/libwebp/src/dsp/cost_sse2.c
+index 68dfbeb..7bfd611 100644
+--- a/thirdparty/libwebp/src/dsp/cost_sse2.c
++++ b/thirdparty/libwebp/src/dsp/cost_sse2.c
+@@ -50,7 +50,7 @@ static int GetResidualCost_SSE2(int ctx0, const VP8Residual* const res) {
+   uint16_t abs_levels[16];
+   int n = res->first;
+   // should be prob[VP8EncBands[n]], but it's equivalent for n=0 or 1
+-  const int p0 = res->prob[n][ctx0][0];
++  const uint8_t p0 = res->prob[n][ctx0][0];
+   CostArrayPtr const costs = res->costs;
+   const uint16_t* t = costs[n][ctx0];
+   // bit_cost(1, p0) is already incorporated in t[] tables, but only if ctx != 0
+@@ -98,7 +98,7 @@ static int GetResidualCost_SSE2(int ctx0, const VP8Residual* const res) {
+     if (n < 15) {
+       const int b = VP8EncBands[n + 1];
+       const int ctx = ctxs[n];
+-      const int last_p0 = res->prob[b][ctx][0];
++      const uint8_t last_p0 = res->prob[b][ctx][0];
+       cost += VP8BitCost(0, last_p0);
+     }
+   }
+diff --git a/thirdparty/libwebp/src/dsp/dec.c b/thirdparty/libwebp/src/dsp/dec.c
+index 2fd6c3b..76ea891 100644
+--- a/thirdparty/libwebp/src/dsp/dec.c
++++ b/thirdparty/libwebp/src/dsp/dec.c
+@@ -25,7 +25,7 @@
+ //------------------------------------------------------------------------------
+ 
+ static WEBP_INLINE uint8_t clip_8b(int v) {
+-  return (!(v & ~0xff)) ? v : (v < 0) ? 0 : 255;
++  return (uint8_t)((!(v & ~0xff)) ? v : (v < 0) ? 0 : 255);
+ }
+ 
+ //------------------------------------------------------------------------------
+@@ -262,7 +262,7 @@ VP8PredFunc VP8PredLuma16[NUM_B_DC_MODES];
+ // 4x4
+ 
+ #define AVG3(a, b, c) ((uint8_t)(((a) + 2 * (b) + (c) + 2) >> 2))
+-#define AVG2(a, b) (((a) + (b) + 1) >> 1)
++#define AVG2(a, b) ((uint8_t)(((a) + (b) + 1) >> 1))
+ 
+ #if !WEBP_NEON_OMIT_C_CODE
+ static void VE4_C(uint8_t* dst) {  // vertical
+@@ -387,7 +387,7 @@ static void HU4_C(uint8_t* dst) {  // Horizontal-Up
+   const int I = dst[-1 + 0 * BPS];
+   const int J = dst[-1 + 1 * BPS];
+   const int K = dst[-1 + 2 * BPS];
+-  const int L = dst[-1 + 3 * BPS];
++  const uint8_t L = dst[-1 + 3 * BPS];
+   DST(0, 0) = AVG2(I, J);
+   DST(2, 0) = DST(0, 1) = AVG2(J, K);
+   DST(2, 1) = DST(0, 2) = AVG2(K, L);
+@@ -446,7 +446,7 @@ static void HE8uv_C(uint8_t* dst) {  // horizontal
+ }
+ 
+ // helper for chroma-DC predictions
+-static WEBP_INLINE void Put8x8uv(uint8_t value, uint8_t* dst) {
++static WEBP_INLINE void Put8x8uv(int value, uint8_t* dst) {
+   int j;
+   for (j = 0; j < 8; ++j) {
+     memset(dst + j * BPS, value, 8);
+diff --git a/thirdparty/libwebp/src/dsp/dec_sse2.c b/thirdparty/libwebp/src/dsp/dec_sse2.c
+index b7b705b..2f6a9e7 100644
+--- a/thirdparty/libwebp/src/dsp/dec_sse2.c
++++ b/thirdparty/libwebp/src/dsp/dec_sse2.c
+@@ -283,7 +283,7 @@ static WEBP_INLINE void GetNotHEV_SSE2(const __m128i* const p1,
+   const __m128i t_1 = MM_ABS(*p1, *p0);
+   const __m128i t_2 = MM_ABS(*q1, *q0);
+ 
+-  const __m128i h = _mm_set1_epi8(hev_thresh);
++  const __m128i h = _mm_set1_epi8((char)hev_thresh);
+   const __m128i t_max = _mm_max_epu8(t_1, t_2);
+ 
+   const __m128i t_max_h = _mm_subs_epu8(t_max, h);
+@@ -330,7 +330,7 @@ static WEBP_INLINE void Update2Pixels_SSE2(__m128i* const pi, __m128i* const qi,
+   const __m128i a1_lo = _mm_srai_epi16(*a0_lo, 7);
+   const __m128i a1_hi = _mm_srai_epi16(*a0_hi, 7);
+   const __m128i delta = _mm_packs_epi16(a1_lo, a1_hi);
+-  const __m128i sign_bit = _mm_set1_epi8((char)0x80);
++  const __m128i sign_bit = _mm_set1_epi8(0x80 - 0x100);
+   *pi = _mm_adds_epi8(*pi, delta);
+   *qi = _mm_subs_epi8(*qi, delta);
+   FLIP_SIGN_BIT2(*pi, *qi);
+@@ -364,7 +364,7 @@ static WEBP_INLINE void DoFilter2_SSE2(__m128i* const p1, __m128i* const p0,
+                                        __m128i* const q0, __m128i* const q1,
+                                        int thresh) {
+   __m128i a, mask;
+-  const __m128i sign_bit = _mm_set1_epi8((char)0x80);
++  const __m128i sign_bit = _mm_set1_epi8(0x80 - 0x100);
+   // convert p1/q1 to int8_t (for GetBaseDelta_SSE2)
+   const __m128i p1s = _mm_xor_si128(*p1, sign_bit);
+   const __m128i q1s = _mm_xor_si128(*q1, sign_bit);
+@@ -384,7 +384,7 @@ static WEBP_INLINE void DoFilter4_SSE2(__m128i* const p1, __m128i* const p0,
+                                        const __m128i* const mask,
+                                        int hev_thresh) {
+   const __m128i zero = _mm_setzero_si128();
+-  const __m128i sign_bit = _mm_set1_epi8((char)0x80);
++  const __m128i sign_bit = _mm_set1_epi8(0x80 - 0x100);
+   const __m128i k64 = _mm_set1_epi8(64);
+   const __m128i k3 = _mm_set1_epi8(3);
+   const __m128i k4 = _mm_set1_epi8(4);
+@@ -431,7 +431,7 @@ static WEBP_INLINE void DoFilter6_SSE2(__m128i* const p2, __m128i* const p1,
+                                        const __m128i* const mask,
+                                        int hev_thresh) {
+   const __m128i zero = _mm_setzero_si128();
+-  const __m128i sign_bit = _mm_set1_epi8((char)0x80);
++  const __m128i sign_bit = _mm_set1_epi8(0x80 - 0x100);
+   __m128i a, not_hev;
+ 
+   // compute hev mask
+@@ -684,7 +684,7 @@ static WEBP_INLINE void ComplexMask_SSE2(const __m128i* const p1,
+                                          const __m128i* const q0,
+                                          const __m128i* const q1, int thresh,
+                                          int ithresh, __m128i* const mask) {
+-  const __m128i it = _mm_set1_epi8(ithresh);
++  const __m128i it = _mm_set1_epi8((char)ithresh);
+   const __m128i diff = _mm_subs_epu8(*mask, it);
+   const __m128i thresh_mask = _mm_cmpeq_epi8(diff, _mm_setzero_si128());
+   __m128i filter_mask;
+@@ -898,7 +898,7 @@ static void HFilter8i_SSE2(uint8_t* WEBP_RESTRICT u, uint8_t* WEBP_RESTRICT v,
+ // 4x4 predictions
+ 
+ #define DST(x, y) dst[(x) + (y) * BPS]
+-#define AVG3(a, b, c) (((a) + 2 * (b) + (c) + 2) >> 2)
++#define AVG3(a, b, c) ((uint8_t)(((a) + 2 * (b) + (c) + 2) >> 2))
+ 
+ // We use the following 8b-arithmetic tricks:
+ //     (a + 2 * b + c + 2) >> 2 = (AC + b + 1) >> 1
+@@ -1029,7 +1029,7 @@ static WEBP_INLINE void TrueMotion_SSE2(uint8_t* dst, int size) {
+     const __m128i top_base = _mm_unpacklo_epi8(top_values, zero);
+     for (y = 0; y < 4; ++y, dst += BPS) {
+       const int val = dst[-1] - top[-1];
+-      const __m128i base = _mm_set1_epi16(val);
++      const __m128i base = _mm_set1_epi16((short)val);
+       const __m128i out = _mm_packus_epi16(_mm_add_epi16(base, top_base), zero);
+       WebPInt32ToMem(dst, _mm_cvtsi128_si32(out));
+     }
+@@ -1038,7 +1038,7 @@ static WEBP_INLINE void TrueMotion_SSE2(uint8_t* dst, int size) {
+     const __m128i top_base = _mm_unpacklo_epi8(top_values, zero);
+     for (y = 0; y < 8; ++y, dst += BPS) {
+       const int val = dst[-1] - top[-1];
+-      const __m128i base = _mm_set1_epi16(val);
++      const __m128i base = _mm_set1_epi16((short)val);
+       const __m128i out = _mm_packus_epi16(_mm_add_epi16(base, top_base), zero);
+       _mm_storel_epi64((__m128i*)dst, out);
+     }
+@@ -1048,7 +1048,7 @@ static WEBP_INLINE void TrueMotion_SSE2(uint8_t* dst, int size) {
+     const __m128i top_base_1 = _mm_unpackhi_epi8(top_values, zero);
+     for (y = 0; y < 16; ++y, dst += BPS) {
+       const int val = dst[-1] - top[-1];
+-      const __m128i base = _mm_set1_epi16(val);
++      const __m128i base = _mm_set1_epi16((short)val);
+       const __m128i out_0 = _mm_add_epi16(base, top_base_0);
+       const __m128i out_1 = _mm_add_epi16(base, top_base_1);
+       const __m128i out = _mm_packus_epi16(out_0, out_1);
+@@ -1078,7 +1078,7 @@ static void HE16_SSE2(uint8_t* dst) {  // horizontal
+   }
+ }
+ 
+-static WEBP_INLINE void Put16_SSE2(uint8_t v, uint8_t* dst) {
++static WEBP_INLINE void Put16_SSE2(int v, uint8_t* dst) {
+   int j;
+   const __m128i values = _mm_set1_epi8((char)v);
+   for (j = 0; j < 16; ++j) {
+@@ -1138,7 +1138,7 @@ static void VE8uv_SSE2(uint8_t* dst) {  // vertical
+ }
+ 
+ // helper for chroma-DC predictions
+-static WEBP_INLINE void Put8x8uv_SSE2(uint8_t v, uint8_t* dst) {
++static WEBP_INLINE void Put8x8uv_SSE2(int v, uint8_t* dst) {
+   int j;
+   const __m128i values = _mm_set1_epi8((char)v);
+   for (j = 0; j < 8; ++j) {
+diff --git a/thirdparty/libwebp/src/dsp/enc.c b/thirdparty/libwebp/src/dsp/enc.c
+index d772d11..87e8d42 100644
+--- a/thirdparty/libwebp/src/dsp/enc.c
++++ b/thirdparty/libwebp/src/dsp/enc.c
+@@ -22,7 +22,7 @@
+ #include "src/webp/types.h"
+ 
+ static WEBP_INLINE uint8_t clip_8b(int v) {
+-  return (!(v & ~0xff)) ? v : (v < 0) ? 0 : 255;
++  return (uint8_t)((!(v & ~0xff)) ? v : (v < 0) ? 0 : 255);
+ }
+ 
+ #if !WEBP_NEON_OMIT_C_CODE
+@@ -182,10 +182,10 @@ static void FTransform_C(const uint8_t* WEBP_RESTRICT src,
+     const int a1 = (tmp[4 + i] + tmp[8 + i]);
+     const int a2 = (tmp[4 + i] - tmp[8 + i]);
+     const int a3 = (tmp[0 + i] - tmp[12 + i]);
+-    out[0 + i] = (a0 + a1 + 7) >> 4;  // 12b
++    out[0 + i] = (int16_t)((a0 + a1 + 7) >> 4);  // 12b
+     out[4 + i] = ((a2 * 2217 + a3 * 5352 + 12000) >> 16) + (a3 != 0);
+-    out[8 + i] = (a0 - a1 + 7) >> 4;
+-    out[12 + i] = ((a3 * 2217 - a2 * 5352 + 51000) >> 16);
++    out[8 + i] = (int16_t)((a0 - a1 + 7) >> 4);
++    out[12 + i] = (int16_t)(((a3 * 2217 - a2 * 5352 + 51000) >> 16));
+   }
+ }
+ #endif  // !WEBP_NEON_OMIT_C_CODE
+@@ -222,10 +222,10 @@ static void FTransformWHT_C(const int16_t* WEBP_RESTRICT in,
+     const int b1 = a3 + a2;
+     const int b2 = a3 - a2;
+     const int b3 = a0 - a1;
+-    out[0 + i] = b0 >> 1;  // 15b
+-    out[4 + i] = b1 >> 1;
+-    out[8 + i] = b2 >> 1;
+-    out[12 + i] = b3 >> 1;
++    out[0 + i] = (int16_t)(b0 >> 1);  // 15b
++    out[4 + i] = (int16_t)(b1 >> 1);
++    out[8 + i] = (int16_t)(b2 >> 1);
++    out[12 + i] = (int16_t)(b3 >> 1);
+   }
+ }
+ #endif  // !WEBP_NEON_OMIT_C_CODE
+@@ -363,7 +363,7 @@ static void Intra16Preds_C(uint8_t* WEBP_RESTRICT dst,
+ 
+ #define DST(x, y) dst[(x) + (y) * BPS]
+ #define AVG3(a, b, c) ((uint8_t)(((a) + 2 * (b) + (c) + 2) >> 2))
+-#define AVG2(a, b) (((a) + (b) + 1) >> 1)
++#define AVG2(a, b) ((uint8_t)(((a) + (b) + 1) >> 1))
+ 
+ // vertical
+ static void VE4(uint8_t* WEBP_RESTRICT dst, const uint8_t* WEBP_RESTRICT top) {
+@@ -484,7 +484,7 @@ static void HU4(uint8_t* WEBP_RESTRICT dst, const uint8_t* WEBP_RESTRICT top) {
+   const int I = top[-2];
+   const int J = top[-3];
+   const int K = top[-4];
+-  const int L = top[-5];
++  const uint8_t L = top[-5];
+   DST(0, 0) = AVG2(I, J);
+   DST(2, 0) = DST(0, 1) = AVG2(J, K);
+   DST(2, 1) = DST(0, 2) = AVG2(K, L);
+@@ -693,8 +693,8 @@ static int QuantizeBlock_C(int16_t in[16], int16_t out[16],
+       int level = QUANTDIV(coeff, iQ, B);
+       if (level > MAX_LEVEL) level = MAX_LEVEL;
+       if (sign) level = -level;
+-      in[j] = level * (int)Q;
+-      out[n] = level;
++      in[j] = (int16_t)(level * (int)Q);
++      out[n] = (int16_t)level;
+       if (level) last = n;
+     } else {
+       out[n] = 0;
+diff --git a/thirdparty/libwebp/src/dsp/enc_sse2.c b/thirdparty/libwebp/src/dsp/enc_sse2.c
+index b307755..7ab29e2 100644
+--- a/thirdparty/libwebp/src/dsp/enc_sse2.c
++++ b/thirdparty/libwebp/src/dsp/enc_sse2.c
+@@ -622,7 +622,7 @@ static void CollectHistogram_SSE2(const uint8_t* WEBP_RESTRICT ref,
+ // Intra predictions
+ 
+ // helper for chroma-DC predictions
+-static WEBP_INLINE void Put8x8uv_SSE2(uint8_t v, uint8_t* dst) {
++static WEBP_INLINE void Put8x8uv_SSE2(int v, uint8_t* dst) {
+   int j;
+   const __m128i values = _mm_set1_epi8((char)v);
+   for (j = 0; j < 8; ++j) {
+@@ -630,7 +630,7 @@ static WEBP_INLINE void Put8x8uv_SSE2(uint8_t v, uint8_t* dst) {
+   }
+ }
+ 
+-static WEBP_INLINE void Put16_SSE2(uint8_t v, uint8_t* dst) {
++static WEBP_INLINE void Put16_SSE2(int v, uint8_t* dst) {
+   int j;
+   const __m128i values = _mm_set1_epi8((char)v);
+   for (j = 0; j < 16; ++j) {
+@@ -727,7 +727,7 @@ static WEBP_INLINE void TM_SSE2(uint8_t* WEBP_RESTRICT dst,
+     const __m128i top_base = _mm_unpacklo_epi8(top_values, zero);
+     for (y = 0; y < 8; ++y, dst += BPS) {
+       const int val = left[y] - left[-1];
+-      const __m128i base = _mm_set1_epi16(val);
++      const __m128i base = _mm_set1_epi16((short)val);
+       const __m128i out = _mm_packus_epi16(_mm_add_epi16(base, top_base), zero);
+       _mm_storel_epi64((__m128i*)dst, out);
+     }
+@@ -737,7 +737,7 @@ static WEBP_INLINE void TM_SSE2(uint8_t* WEBP_RESTRICT dst,
+     const __m128i top_base_1 = _mm_unpackhi_epi8(top_values, zero);
+     for (y = 0; y < 16; ++y, dst += BPS) {
+       const int val = left[y] - left[-1];
+-      const __m128i base = _mm_set1_epi16(val);
++      const __m128i base = _mm_set1_epi16((short)val);
+       const __m128i out_0 = _mm_add_epi16(base, top_base_0);
+       const __m128i out_1 = _mm_add_epi16(base, top_base_1);
+       const __m128i out = _mm_packus_epi16(out_0, out_1);
+@@ -861,8 +861,8 @@ static WEBP_INLINE void DC16Mode_SSE2(uint8_t* WEBP_RESTRICT dst,
+ // 4x4 predictions
+ 
+ #define DST(x, y) dst[(x) + (y) * BPS]
+-#define AVG3(a, b, c) (((a) + 2 * (b) + (c) + 2) >> 2)
+-#define AVG2(a, b) (((a) + (b) + 1) >> 1)
++#define AVG3(a, b, c) ((uint8_t)(((a) + 2 * (b) + (c) + 2) >> 2))
++#define AVG2(a, b) ((uint8_t)(((a) + (b) + 1) >> 1))
+ 
+ // We use the following 8b-arithmetic tricks:
+ //     (a + 2 * b + c + 2) >> 2 = (AC + b + 1) >> 1
+@@ -1008,7 +1008,7 @@ static WEBP_INLINE void HU4_SSE2(uint8_t* WEBP_RESTRICT dst,
+   const int I = top[-2];
+   const int J = top[-3];
+   const int K = top[-4];
+-  const int L = top[-5];
++  const uint8_t L = top[-5];
+   DST(0, 0) = AVG2(I, J);
+   DST(2, 0) = DST(0, 1) = AVG2(J, K);
+   DST(2, 1) = DST(0, 2) = AVG2(K, L);
+@@ -1050,7 +1050,7 @@ static WEBP_INLINE void TM4_SSE2(uint8_t* WEBP_RESTRICT dst,
+   int y;
+   for (y = 0; y < 4; ++y, dst += BPS) {
+     const int val = top[-2 - y] - top[-1];
+-    const __m128i base = _mm_set1_epi16(val);
++    const __m128i base = _mm_set1_epi16((short)val);
+     const __m128i out = _mm_packus_epi16(_mm_add_epi16(base, top_base), zero);
+     WebPInt32ToMem(dst, _mm_cvtsi128_si32(out));
+   }
+diff --git a/thirdparty/libwebp/src/dsp/lossless_enc_avx2.c b/thirdparty/libwebp/src/dsp/lossless_enc_avx2.c
+index b9cf128..3285069 100644
+--- a/thirdparty/libwebp/src/dsp/lossless_enc_avx2.c
++++ b/thirdparty/libwebp/src/dsp/lossless_enc_avx2.c
+@@ -435,7 +435,7 @@ static void BundleColorMap_AVX2(const uint8_t* WEBP_RESTRICT const row,
+   assert(xbits <= 3);
+   switch (xbits) {
+     case 0: {
+-      const __m256i ff = _mm256_set1_epi16((short)0xff00);
++      const __m256i ff = _mm256_set1_epi16(0xff00 - 0x10000);
+       const __m256i zero = _mm256_setzero_si256();
+       // Store 0xff000000 | (row[x] << 8).
+       for (x = 0; x + 32 <= width; x += 32, dst += 32) {
+@@ -454,7 +454,7 @@ static void BundleColorMap_AVX2(const uint8_t* WEBP_RESTRICT const row,
+       break;
+     }
+     case 1: {
+-      const __m256i ff = _mm256_set1_epi16((short)0xff00);
++      const __m256i ff = _mm256_set1_epi16(0xff00 - 0x10000);
+       const __m256i mul = _mm256_set1_epi16(0x110);
+       for (x = 0; x + 32 <= width; x += 32, dst += 16) {
+         // 0a0b | (where a/b are 4 bits).
+diff --git a/thirdparty/libwebp/src/dsp/lossless_enc_sse2.c b/thirdparty/libwebp/src/dsp/lossless_enc_sse2.c
+index d1b0802..b77b5d5 100644
+--- a/thirdparty/libwebp/src/dsp/lossless_enc_sse2.c
++++ b/thirdparty/libwebp/src/dsp/lossless_enc_sse2.c
+@@ -430,7 +430,7 @@ static void BundleColorMap_SSE2(const uint8_t* WEBP_RESTRICT const row,
+   assert(xbits <= 3);
+   switch (xbits) {
+     case 0: {
+-      const __m128i ff = _mm_set1_epi16((short)0xff00);
++      const __m128i ff = _mm_set1_epi16(0xff00 - 0x10000);
+       const __m128i zero = _mm_setzero_si128();
+       // Store 0xff000000 | (row[x] << 8).
+       for (x = 0; x + 16 <= width; x += 16, dst += 16) {
+@@ -449,7 +449,7 @@ static void BundleColorMap_SSE2(const uint8_t* WEBP_RESTRICT const row,
+       break;
+     }
+     case 1: {
+-      const __m128i ff = _mm_set1_epi16((short)0xff00);
++      const __m128i ff = _mm_set1_epi16(0xff00 - 0x10000);
+       const __m128i mul = _mm_set1_epi16(0x110);
+       for (x = 0; x + 16 <= width; x += 16, dst += 8) {
+         // 0a0b | (where a/b are 4 bits).
+diff --git a/thirdparty/libwebp/src/dsp/lossless_sse2.c b/thirdparty/libwebp/src/dsp/lossless_sse2.c
+index c15d93e..3bb9517 100644
+--- a/thirdparty/libwebp/src/dsp/lossless_sse2.c
++++ b/thirdparty/libwebp/src/dsp/lossless_sse2.c
+@@ -689,8 +689,8 @@ static void ConvertBGRAToRGBA4444_SSE2(const uint32_t* WEBP_RESTRICT src,
+ static void ConvertBGRAToRGB565_SSE2(const uint32_t* WEBP_RESTRICT src,
+                                      int num_pixels,
+                                      uint8_t* WEBP_RESTRICT dst) {
+-  const __m128i mask_0xe0 = _mm_set1_epi8((char)0xe0);
+-  const __m128i mask_0xf8 = _mm_set1_epi8((char)0xf8);
++  const __m128i mask_0xe0 = _mm_set1_epi8(0xe0 - 0x100);
++  const __m128i mask_0xf8 = _mm_set1_epi8(0xf8 - 0x100);
+   const __m128i mask_0x07 = _mm_set1_epi8(0x07);
+   while (num_pixels >= 8) {
+     const __m128i bgra0 =
+diff --git a/thirdparty/libwebp/src/dsp/rescaler_sse2.c b/thirdparty/libwebp/src/dsp/rescaler_sse2.c
+index bd1327d..e05c66c 100644
+--- a/thirdparty/libwebp/src/dsp/rescaler_sse2.c
++++ b/thirdparty/libwebp/src/dsp/rescaler_sse2.c
+@@ -117,7 +117,7 @@ static void RescalerImportRowShrink_SSE2(WebPRescaler* WEBP_RESTRICT const wrk,
+   const int x_sub = wrk->x_sub;
+   int accum = 0;
+   const __m128i zero = _mm_setzero_si128();
+-  const __m128i mult0 = _mm_set1_epi16(x_sub);
++  const __m128i mult0 = _mm_set1_epi16((short)x_sub);
+   const __m128i mult1 = _mm_set1_epi32(wrk->fx_scale);
+   const __m128i rounder = _mm_set_epi32(0, (int)ROUNDER, 0, (int)ROUNDER);
+   __m128i sum = zero;
+@@ -144,7 +144,7 @@ static void RescalerImportRowShrink_SSE2(WebPRescaler* WEBP_RESTRICT const wrk,
+       accum -= x_sub;
+     }
+     {  // Emit next horizontal pixel.
+-      const __m128i mult = _mm_set1_epi16(-accum);
++      const __m128i mult = _mm_set1_epi16((short)-accum);
+       const __m128i frac0 = _mm_mullo_epi16(base, mult);  // 16b x 16b -> 32b
+       const __m128i frac1 = _mm_mulhi_epu16(base, mult);
+       const __m128i frac = _mm_unpacklo_epi16(frac0, frac1);  // frac is 32b
+diff --git a/thirdparty/libwebp/src/dsp/yuv.c b/thirdparty/libwebp/src/dsp/yuv.c
+index c94e067..6400375 100644
+--- a/thirdparty/libwebp/src/dsp/yuv.c
++++ b/thirdparty/libwebp/src/dsp/yuv.c
+@@ -158,15 +158,15 @@ void WebPConvertARGBToUV_C(const uint32_t* WEBP_RESTRICT argb,
+     const int r = ((v0 >> 15) & 0x1fe) + ((v1 >> 15) & 0x1fe);
+     const int g = ((v0 >> 7) & 0x1fe) + ((v1 >> 7) & 0x1fe);
+     const int b = ((v0 << 1) & 0x1fe) + ((v1 << 1) & 0x1fe);
+-    const int tmp_u = VP8RGBToU(r, g, b, YUV_HALF << 2);
+-    const int tmp_v = VP8RGBToV(r, g, b, YUV_HALF << 2);
++    const uint8_t tmp_u = (uint8_t)VP8RGBToU(r, g, b, YUV_HALF << 2);
++    const uint8_t tmp_v = (uint8_t)VP8RGBToV(r, g, b, YUV_HALF << 2);
+     if (do_store) {
+       u[i] = tmp_u;
+       v[i] = tmp_v;
+     } else {
+       // Approximated average-of-four. But it's an acceptable diff.
+-      u[i] = (u[i] + tmp_u + 1) >> 1;
+-      v[i] = (v[i] + tmp_v + 1) >> 1;
++      u[i] = (uint8_t)((u[i] + tmp_u + 1) >> 1);
++      v[i] = (uint8_t)((v[i] + tmp_v + 1) >> 1);
+     }
+   }
+   if (src_width & 1) {  // last pixel
+@@ -174,14 +174,14 @@ void WebPConvertARGBToUV_C(const uint32_t* WEBP_RESTRICT argb,
+     const int r = (v0 >> 14) & 0x3fc;
+     const int g = (v0 >> 6) & 0x3fc;
+     const int b = (v0 << 2) & 0x3fc;
+-    const int tmp_u = VP8RGBToU(r, g, b, YUV_HALF << 2);
+-    const int tmp_v = VP8RGBToV(r, g, b, YUV_HALF << 2);
++    const uint8_t tmp_u = (uint8_t)VP8RGBToU(r, g, b, YUV_HALF << 2);
++    const uint8_t tmp_v = (uint8_t)VP8RGBToV(r, g, b, YUV_HALF << 2);
+     if (do_store) {
+       u[i] = tmp_u;
+       v[i] = tmp_v;
+     } else {
+-      u[i] = (u[i] + tmp_u + 1) >> 1;
+-      v[i] = (v[i] + tmp_v + 1) >> 1;
++      u[i] = (uint8_t)((u[i] + tmp_u + 1) >> 1);
++      v[i] = (uint8_t)((v[i] + tmp_v + 1) >> 1);
+     }
+   }
+ }
+diff --git a/thirdparty/libwebp/src/dsp/yuv.h b/thirdparty/libwebp/src/dsp/yuv.h
+index b1e0e0b..a29bdc6 100644
+--- a/thirdparty/libwebp/src/dsp/yuv.h
++++ b/thirdparty/libwebp/src/dsp/yuv.h
+@@ -73,19 +73,20 @@ static WEBP_INLINE int MultHi(int v, int coeff) {  // _mm_mulhi_epu16 emulation
+   return (v * coeff) >> 8;
+ }
+ 
+-static WEBP_INLINE int VP8Clip8(int v) {
+-  return ((v & ~YUV_MASK2) == 0) ? (v >> YUV_FIX2) : (v < 0) ? 0 : 255;
++static WEBP_INLINE uint8_t VP8Clip8(int v) {
++  return (uint8_t)(((v & ~YUV_MASK2) == 0) ? (v >> YUV_FIX2)
++                                            : (v < 0) ? 0 : 255);
+ }
+ 
+-static WEBP_INLINE int VP8YUVToR(int y, int v) {
++static WEBP_INLINE uint8_t VP8YUVToR(int y, int v) {
+   return VP8Clip8(MultHi(y, 19077) + MultHi(v, 26149) - 14234);
+ }
+ 
+-static WEBP_INLINE int VP8YUVToG(int y, int u, int v) {
++static WEBP_INLINE uint8_t VP8YUVToG(int y, int u, int v) {
+   return VP8Clip8(MultHi(y, 19077) - MultHi(u, 6419) - MultHi(v, 13320) + 8708);
+ }
+ 
+-static WEBP_INLINE int VP8YUVToB(int y, int u) {
++static WEBP_INLINE uint8_t VP8YUVToB(int y, int u) {
+   return VP8Clip8(MultHi(y, 19077) + MultHi(u, 33050) - 17685);
+ }
+ 
+@@ -106,8 +107,8 @@ static WEBP_INLINE void VP8YuvToRgb565(int y, int u, int v,
+   const int r = VP8YUVToR(y, v);     // 5 usable bits
+   const int g = VP8YUVToG(y, u, v);  // 6 usable bits
+   const int b = VP8YUVToB(y, u);     // 5 usable bits
+-  const int rg = (r & 0xf8) | (g >> 5);
+-  const int gb = ((g << 3) & 0xe0) | (b >> 3);
++  const uint8_t rg = (uint8_t)((r & 0xf8) | (g >> 5));
++  const uint8_t gb = (uint8_t)(((g << 3) & 0xe0) | (b >> 3));
+ #if (WEBP_SWAP_16BIT_CSP == 1)
+   rgb[0] = gb;
+   rgb[1] = rg;
+@@ -122,8 +123,8 @@ static WEBP_INLINE void VP8YuvToRgba4444(int y, int u, int v,
+   const int r = VP8YUVToR(y, v);     // 4 usable bits
+   const int g = VP8YUVToG(y, u, v);  // 4 usable bits
+   const int b = VP8YUVToB(y, u);     // 4 usable bits
+-  const int rg = (r & 0xf0) | (g >> 4);
+-  const int ba = (b & 0xf0) | 0x0f;  // overwrite the lower 4 bits
++  const uint8_t rg = (uint8_t)((r & 0xf0) | (g >> 4));
++  const uint8_t ba = (uint8_t)((b & 0xf0) | 0x0f);  // overwrite the lower 4 bits
+ #if (WEBP_SWAP_16BIT_CSP == 1)
+   argb[0] = ba;
+   argb[1] = rg;
+@@ -136,19 +137,19 @@ static WEBP_INLINE void VP8YuvToRgba4444(int y, int u, int v,
+ //-----------------------------------------------------------------------------
+ // Alpha handling variants
+ 
+-static WEBP_INLINE void VP8YuvToArgb(uint8_t y, uint8_t u, uint8_t v,
++static WEBP_INLINE void VP8YuvToArgb(int y, int u, int v,
+                                      uint8_t* const argb) {
+   argb[0] = 0xff;
+   VP8YuvToRgb(y, u, v, argb + 1);
+ }
+ 
+-static WEBP_INLINE void VP8YuvToBgra(uint8_t y, uint8_t u, uint8_t v,
++static WEBP_INLINE void VP8YuvToBgra(int y, int u, int v,
+                                      uint8_t* const bgra) {
+   VP8YuvToBgr(y, u, v, bgra);
+   bgra[3] = 0xff;
+ }
+ 
+-static WEBP_INLINE void VP8YuvToRgba(uint8_t y, uint8_t u, uint8_t v,
++static WEBP_INLINE void VP8YuvToRgba(int y, int u, int v,
+                                      uint8_t* const rgba) {
+   VP8YuvToRgb(y, u, v, rgba);
+   rgba[3] = 0xff;
+@@ -212,22 +213,23 @@ void VP8YuvToBgr32_SSE41(const uint8_t* WEBP_RESTRICT y,
+ // RGB -> YUV conversion
+ 
+ // Stub functions that can be called with various rounding values:
+-static WEBP_INLINE int VP8ClipUV(int uv, int rounding) {
++static WEBP_INLINE uint8_t VP8ClipUV(int uv, int rounding) {
+   uv = (uv + rounding + (128 << (YUV_FIX + 2))) >> (YUV_FIX + 2);
+-  return ((uv & ~0xff) == 0) ? uv : (uv < 0) ? 0 : 255;
++  return (uint8_t)(((uv & ~0xff) == 0) ? uv : (uv < 0) ? 0 : 255);
+ }
+ 
+-static WEBP_INLINE int VP8RGBToY(int r, int g, int b, int rounding) {
++static WEBP_INLINE uint8_t VP8RGBToY(int r, int g, int b, int rounding) {
+   const int luma = 16839 * r + 33059 * g + 6420 * b;
+-  return (luma + rounding + (16 << YUV_FIX)) >> YUV_FIX;  // no need to clip
++  // no need to clip
++  return (uint8_t)((luma + rounding + (16 << YUV_FIX)) >> YUV_FIX);
+ }
+ 
+-static WEBP_INLINE int VP8RGBToU(int r, int g, int b, int rounding) {
++static WEBP_INLINE uint8_t VP8RGBToU(int r, int g, int b, int rounding) {
+   const int u = -9719 * r - 19081 * g + 28800 * b;
+   return VP8ClipUV(u, rounding);
+ }
+ 
+-static WEBP_INLINE int VP8RGBToV(int r, int g, int b, int rounding) {
++static WEBP_INLINE uint8_t VP8RGBToV(int r, int g, int b, int rounding) {
+   const int v = +28800 * r - 24116 * g - 4684 * b;
+   return VP8ClipUV(v, rounding);
+ }
+diff --git a/thirdparty/libwebp/src/dsp/yuv_sse2.c b/thirdparty/libwebp/src/dsp/yuv_sse2.c
+index 037846f..0906607 100644
+--- a/thirdparty/libwebp/src/dsp/yuv_sse2.c
++++ b/thirdparty/libwebp/src/dsp/yuv_sse2.c
+@@ -39,7 +39,7 @@ static void ConvertYUV444ToRGB_SSE2(const __m128i* const Y0,
+   const __m128i k26149 = _mm_set1_epi16(26149);
+   const __m128i k14234 = _mm_set1_epi16(14234);
+   // 33050 doesn't fit in a signed short: only use this with unsigned arithmetic
+-  const __m128i k33050 = _mm_set1_epi16((short)33050);
++  const __m128i k33050 = _mm_set1_epi16(33050 - 65536);
+   const __m128i k17685 = _mm_set1_epi16(17685);
+   const __m128i k6419 = _mm_set1_epi16(6419);
+   const __m128i k13320 = _mm_set1_epi16(13320);
+@@ -131,7 +131,7 @@ static WEBP_INLINE void PackAndStore4444_SSE2(
+   const __m128i rg0 = _mm_packus_epi16(*B, *A);
+   const __m128i ba0 = _mm_packus_epi16(*R, *G);
+ #endif
+-  const __m128i mask_0xf0 = _mm_set1_epi8((char)0xf0);
++  const __m128i mask_0xf0 = _mm_set1_epi8(0xf0 - 0x100);
+   const __m128i rb1 = _mm_unpacklo_epi8(rg0, ba0);  // rbrbrbrbrb...
+   const __m128i ga1 = _mm_unpackhi_epi8(rg0, ba0);  // gagagagaga...
+   const __m128i rb2 = _mm_and_si128(rb1, mask_0xf0);
+@@ -148,10 +148,10 @@ static WEBP_INLINE void PackAndStore565_SSE2(const __m128i* const R,
+   const __m128i r0 = _mm_packus_epi16(*R, *R);
+   const __m128i g0 = _mm_packus_epi16(*G, *G);
+   const __m128i b0 = _mm_packus_epi16(*B, *B);
+-  const __m128i r1 = _mm_and_si128(r0, _mm_set1_epi8((char)0xf8));
++  const __m128i r1 = _mm_and_si128(r0, _mm_set1_epi8(0xf8 - 0x100));
+   const __m128i b1 = _mm_and_si128(_mm_srli_epi16(b0, 3), _mm_set1_epi8(0x1f));
+   const __m128i g1 =
+-      _mm_srli_epi16(_mm_and_si128(g0, _mm_set1_epi8((char)0xe0)), 5);
++      _mm_srli_epi16(_mm_and_si128(g0, _mm_set1_epi8(0xe0 - 0x100)), 5);
+   const __m128i g2 = _mm_slli_epi16(_mm_and_si128(g0, _mm_set1_epi8(0x1c)), 3);
+   const __m128i rg = _mm_or_si128(r1, g1);
+   const __m128i gb = _mm_or_si128(g2, b1);
+diff --git a/thirdparty/libwebp/src/dsp/yuv_sse41.c b/thirdparty/libwebp/src/dsp/yuv_sse41.c
+index ee24af9..c6a01b0 100644
+--- a/thirdparty/libwebp/src/dsp/yuv_sse41.c
++++ b/thirdparty/libwebp/src/dsp/yuv_sse41.c
+@@ -40,7 +40,7 @@ static void ConvertYUV444ToRGB_SSE41(const __m128i* const Y0,
+   const __m128i k26149 = _mm_set1_epi16(26149);
+   const __m128i k14234 = _mm_set1_epi16(14234);
+   // 33050 doesn't fit in a signed short: only use this with unsigned arithmetic
+-  const __m128i k33050 = _mm_set1_epi16((short)33050);
++  const __m128i k33050 = _mm_set1_epi16(33050 - 65536);
+   const __m128i k17685 = _mm_set1_epi16(17685);
+   const __m128i k6419 = _mm_set1_epi16(6419);
+   const __m128i k13320 = _mm_set1_epi16(13320);
+diff --git a/thirdparty/libwebp/src/enc/alpha_enc.c b/thirdparty/libwebp/src/enc/alpha_enc.c
+index b03c93f..a051bae 100644
+--- a/thirdparty/libwebp/src/enc/alpha_enc.c
++++ b/thirdparty/libwebp/src/enc/alpha_enc.c
+@@ -171,7 +171,7 @@ WEBP_NODISCARD static int EncodeAlphaInternal(
+   }
+ 
+   // Emit final result.
+-  header = method | (filter << 2);
++  header = (uint8_t)(method | (filter << 2));
+   if (reduce_levels) header |= ALPHA_PREPROCESSED_LEVELS << 4;
+ 
+   if (!VP8BitWriterInit(&result->bw, ALPHA_HEADER_LEN + output_size)) ok = 0;
+diff --git a/thirdparty/libwebp/src/enc/analysis_enc.c b/thirdparty/libwebp/src/enc/analysis_enc.c
+index 4348d59..8af10ef 100644
+--- a/thirdparty/libwebp/src/enc/analysis_enc.c
++++ b/thirdparty/libwebp/src/enc/analysis_enc.c
+@@ -58,7 +58,7 @@ static void SmoothSegmentMap(VP8Encoder* const enc) {
+           break;
+         }
+       }
+-      tmp[x + y * w] = majority_seg;
++      tmp[x + y * w] = (uint8_t)majority_seg;
+     }
+   }
+   for (y = 1; y < h - 1; ++y) {
+@@ -210,7 +210,7 @@ static void AssignSegments(VP8Encoder* const enc,
+     VP8MBInfo* const mb = &enc->mb_info[n];
+     const int alpha = mb->alpha;
+     mb->segment = map[alpha];
+-    mb->alpha = centers[map[alpha]];  // for the record.
++    mb->alpha = (uint8_t)centers[map[alpha]];  // for the record.
+   }
+ 
+   if (nb > 1) {
+@@ -334,7 +334,7 @@ static void MBAnalyze(VP8EncIterator* const it, int alphas[MAX_ALPHA + 1],
+   best_alpha = (3 * best_alpha + best_uv_alpha + 2) >> 2;
+   best_alpha = FinalAlphaValue(best_alpha);
+   alphas[best_alpha]++;
+-  it->mb->alpha = best_alpha;  // for later remapping.
++  it->mb->alpha = (uint8_t)best_alpha;  // for later remapping.
+ 
+   // Accumulate for later complexity analysis.
+   *alpha += best_alpha;  // mixed susceptibility (not just luma)
+diff --git a/thirdparty/libwebp/src/enc/backward_references_cost_enc.c b/thirdparty/libwebp/src/enc/backward_references_cost_enc.c
+index 5a684c2..4fd14ba 100644
+--- a/thirdparty/libwebp/src/enc/backward_references_cost_enc.c
++++ b/thirdparty/libwebp/src/enc/backward_references_cost_enc.c
+@@ -326,7 +326,7 @@ static WEBP_INLINE void UpdateCost(CostManager* const manager, int i,
+ 
+   if (manager->costs[i] > cost) {
+     manager->costs[i] = cost;
+-    manager->dist_array[i] = k + 1;
++    manager->dist_array[i] = (uint16_t)(k + 1);
+   }
+ }
+ 
+@@ -480,7 +480,7 @@ static WEBP_INLINE void PushInterval(CostManager* const manager,
+ 
+       if (manager->costs[j] > cost_tmp) {
+         manager->costs[j] = cost_tmp;
+-        manager->dist_array[j] = k + 1;
++        manager->dist_array[j] = (uint16_t)(k + 1);
+       }
+     }
+     return;
+@@ -694,7 +694,7 @@ static void TraceBackwards(uint16_t* const dist_array, int dist_array_size,
+   uint16_t* path = dist_array + dist_array_size;
+   int cur = dist_array_size - 1;
+   while (cur >= 0) {
+-    const int k = dist_array[cur];
++    const uint16_t k = dist_array[cur];
+     --path;
+     *path = k;
+     cur -= k;
+diff --git a/thirdparty/libwebp/src/enc/backward_references_enc.c b/thirdparty/libwebp/src/enc/backward_references_enc.c
+index 84869c6..08489db 100644
+--- a/thirdparty/libwebp/src/enc/backward_references_enc.c
++++ b/thirdparty/libwebp/src/enc/backward_references_enc.c
+@@ -644,7 +644,7 @@ WEBP_NODISCARD static int BackwardReferencesLz77Box(
+   for (i = 1; i < pix_count; ++i) {
+     int ind;
+     int best_length = VP8LHashChainFindLength(hash_chain_best, i);
+-    int best_offset;
++    int best_offset = 0;
+     int do_compute = 1;
+ 
+     if (best_length >= MAX_LENGTH) {
+diff --git a/thirdparty/libwebp/src/enc/backward_references_enc.h b/thirdparty/libwebp/src/enc/backward_references_enc.h
+index 8bd9132..c437dcb 100644
+--- a/thirdparty/libwebp/src/enc/backward_references_enc.h
++++ b/thirdparty/libwebp/src/enc/backward_references_enc.h
+@@ -40,11 +40,12 @@ typedef struct {
+ } PixOrCopy;
+ 
+ static WEBP_INLINE PixOrCopy PixOrCopyCreateCopy(uint32_t distance,
+-                                                 uint16_t len) {
++                                                 int len) {
+   PixOrCopy retval;
++  assert(len >= 0 && len <= 0xffff);
+   retval.mode = kCopy;
+   retval.argb_or_distance = distance;
+-  retval.len = len;
++  retval.len = (uint16_t)len;
+   return retval;
+ }
+ 
+diff --git a/thirdparty/libwebp/src/enc/cost_enc.c b/thirdparty/libwebp/src/enc/cost_enc.c
+index 4318750..26f017b 100644
+--- a/thirdparty/libwebp/src/enc/cost_enc.c
++++ b/thirdparty/libwebp/src/enc/cost_enc.c
+@@ -77,9 +77,9 @@ void VP8CalculateLevelCosts(VP8EncProba* const proba) {
+         const int cost0 = (ctx > 0) ? VP8BitCost(1, p[0]) : 0;
+         const int cost_base = VP8BitCost(1, p[1]) + cost0;
+         int v;
+-        table[0] = VP8BitCost(0, p[1]) + cost0;
++        table[0] = (uint16_t)(VP8BitCost(0, p[1]) + cost0);
+         for (v = 1; v <= MAX_VARIABLE_LEVEL; ++v) {
+-          table[v] = cost_base + VariableLevelCost(v, p);
++          table[v] = (uint16_t)(cost_base + VariableLevelCost(v, p));
+         }
+         // Starting at level 67 and up, the variable part of the cost is
+         // actually constant.
+diff --git a/thirdparty/libwebp/src/enc/frame_enc.c b/thirdparty/libwebp/src/enc/frame_enc.c
+index fd962c4..870ea25 100644
+--- a/thirdparty/libwebp/src/enc/frame_enc.c
++++ b/thirdparty/libwebp/src/enc/frame_enc.c
+@@ -110,8 +110,8 @@ static void ResetStats(VP8Encoder* const enc) {
+ 
+ #define SKIP_PROBA_THRESHOLD 250  // value below which using skip_proba is OK.
+ 
+-static int CalcSkipProba(uint64_t nb, uint64_t total) {
+-  return (int)(total ? (total - nb) * 255 / total : 255);
++static uint8_t CalcSkipProba(uint64_t nb, uint64_t total) {
++  return (uint8_t)(total ? (total - nb) * 255 / total : 255);
+ }
+ 
+ // Returns the bit-cost for coding the skip probability.
+@@ -133,13 +133,13 @@ static int FinalizeSkipProba(VP8Encoder* const enc) {
+ 
+ // Collect statistics and deduce probabilities for next coding pass.
+ // Return the total bit-cost for coding the probability updates.
+-static int CalcTokenProba(int nb, int total) {
++static uint8_t CalcTokenProba(int nb, int total) {
+   assert(nb <= total);
+-  return nb ? (255 - nb * 255 / total) : 255;
++  return (uint8_t)(nb ? (255 - nb * 255 / total) : 255);
+ }
+ 
+ // Cost of coding 'nb' 1's and 'total-nb' 0's using 'proba' probability.
+-static int BranchCost(int nb, int total, int proba) {
++static int BranchCost(int nb, int total, uint8_t proba) {
+   return nb * VP8BitCost(1, proba) + (total - nb) * VP8BitCost(0, proba);
+ }
+ 
+@@ -159,9 +159,9 @@ static int FinalizeTokenProbas(VP8EncProba* const proba) {
+           const proba_t stats = proba->stats[t][b][c][p];
+           const int nb = (stats >> 0) & 0xffff;
+           const int total = (stats >> 16) & 0xffff;
+-          const int update_proba = VP8CoeffsUpdateProba[t][b][c][p];
+-          const int old_p = VP8CoeffsProba0[t][b][c][p];
+-          const int new_p = CalcTokenProba(nb, total);
++          const uint8_t update_proba = VP8CoeffsUpdateProba[t][b][c][p];
++          const uint8_t old_p = VP8CoeffsProba0[t][b][c][p];
++          const uint8_t new_p = (uint8_t)CalcTokenProba(nb, total);
+           const int old_cost =
+               BranchCost(nb, total, old_p) + VP8BitCost(0, update_proba);
+           const int new_cost = BranchCost(nb, total, new_p) +
+@@ -186,7 +186,7 @@ static int FinalizeTokenProbas(VP8EncProba* const proba) {
+ //------------------------------------------------------------------------------
+ // Finalize Segment probability based on the coding tree
+ 
+-static int GetProba(int a, int b) {
++static uint8_t GetProba(int a, int b) {
+   const int total = a + b;
+   return (total == 0) ? 255  // that's the default probability.
+                       : (255 * a + total / 2) / total;  // rounded proba
+@@ -507,23 +507,23 @@ static void StoreSideInfo(const VP8EncIterator* const it) {
+     uint8_t* const info = &pic->extra_info[it->x + it->y * enc->mb_w];
+     switch (pic->extra_info_type) {
+       case 1:
+-        *info = mb->type;
++        *info = (uint8_t)(mb->type);
+         break;
+       case 2:
+-        *info = mb->segment;
++        *info = (uint8_t)(mb->segment);
+         break;
+       case 3:
+-        *info = enc->dqm[mb->segment].quant;
++        *info = (uint8_t)(enc->dqm[mb->segment].quant);
+         break;
+       case 4:
+         *info = (mb->type == 1) ? it->preds[0] : 0xff;
+         break;
+       case 5:
+-        *info = mb->uv_mode;
++        *info = (uint8_t)(mb->uv_mode);
+         break;
+       case 6: {
+         const int b = (int)((it->luma_bits + it->uv_bits + 7) >> 3);
+-        *info = (b > 255) ? 255 : b;
++        *info = (uint8_t)((b > 255) ? 255 : b);
+         break;
+       }
+       case 7:
+diff --git a/thirdparty/libwebp/src/enc/histogram_enc.c b/thirdparty/libwebp/src/enc/histogram_enc.c
+index d3a7d66..17bb274 100644
+--- a/thirdparty/libwebp/src/enc/histogram_enc.c
++++ b/thirdparty/libwebp/src/enc/histogram_enc.c
+@@ -303,8 +303,9 @@ static uint64_t PopulationCost(const uint32_t* const population, int length,
+   uint32_t zero_bits;
+   VP8LGetEntropyUnrefined(population, length, &bit_entropy, &zero_bits);
+   if (trivial_sym != NULL) {
+-    *trivial_sym = (bit_entropy.nonzeros == 1) ? bit_entropy.nonzero_code
+-                                               : VP8L_NON_TRIVIAL_SYM;
++    *trivial_sym = (uint16_t)((bit_entropy.nonzeros == 1)
++                                  ? bit_entropy.nonzero_code
++                                  : VP8L_NON_TRIVIAL_SYM);
+   }
+   if (is_used != NULL) {
+     *is_used = (bit_entropy.nonzeros != 0);
+@@ -581,8 +582,9 @@ static int GetBinIdForEntropy(uint64_t min, uint64_t max, uint64_t val) {
+   }
+ }
+ 
+-static int GetHistoBinIndex(const VP8LHistogram* const h,
+-                            const DominantCostRange* const c, int low_effort) {
++static uint16_t GetHistoBinIndex(const VP8LHistogram* const h,
++                                 const DominantCostRange* const c,
++                                 int low_effort) {
+   int bin_id =
+       GetBinIdForEntropy(c->literal_min, c->literal_max, h->costs[LITERAL]);
+   assert(bin_id < NUM_PARTITIONS);
+@@ -593,7 +595,7 @@ static int GetHistoBinIndex(const VP8LHistogram* const h,
+              GetBinIdForEntropy(c->blue_min, c->blue_max, h->costs[BLUE]);
+     assert(bin_id < BIN_SIZE);
+   }
+-  return bin_id;
++  return (uint16_t)bin_id;
+ }
+ 
+ // Construct the histograms from backward references.
+@@ -695,7 +697,7 @@ static void HistogramCombineEntropyBin(VP8LHistogramSet* const image_histo,
+     const int bin_id = histograms[idx]->bin_id;
+     const int first = bin_info[bin_id].first;
+     if (first == -1) {
+-      bin_info[bin_id].first = idx;
++      bin_info[bin_id].first = (int16_t)idx;
+       ++idx;
+     } else if (low_effort) {
+       HistogramAdd(histograms[idx], histograms[first], histograms[first]);
+diff --git a/thirdparty/libwebp/src/enc/picture_csp_enc.c b/thirdparty/libwebp/src/enc/picture_csp_enc.c
+index 437bc80..2a4113a 100644
+--- a/thirdparty/libwebp/src/enc/picture_csp_enc.c
++++ b/thirdparty/libwebp/src/enc/picture_csp_enc.c
+@@ -104,7 +104,7 @@ static WEBP_INLINE void ConvertRowToY(const uint8_t* const r_ptr,
+   int i, j;
+   for (i = 0, j = 0; i < width; i += 1, j += step) {
+     dst_y[i] =
+-        VP8RGBToY(r_ptr[j], g_ptr[j], b_ptr[j], VP8RandomBits(rg, YUV_FIX));
++        (uint8_t)VP8RGBToY(r_ptr[j], g_ptr[j], b_ptr[j], VP8RandomBits(rg, YUV_FIX));
+   }
+ }
+ 
+diff --git a/thirdparty/libwebp/src/enc/picture_tools_enc.c b/thirdparty/libwebp/src/enc/picture_tools_enc.c
+index e908d6d..b8c5e67 100644
+--- a/thirdparty/libwebp/src/enc/picture_tools_enc.c
++++ b/thirdparty/libwebp/src/enc/picture_tools_enc.c
+@@ -186,9 +186,9 @@ void WebPCleanupTransparentArea(WebPPicture* pic) {
+ // Blend color and remove transparency info
+ 
+ #define BLEND(V0, V1, ALPHA) \
+-  ((((V0) * (255 - (ALPHA)) + (V1) * (ALPHA)) * 0x101 + 256) >> 16)
++  ((uint8_t)((((V0) * (255 - (ALPHA)) + (V1) * (ALPHA)) * 0x101 + 256) >> 16))
+ #define BLEND_10BIT(V0, V1, ALPHA) \
+-  ((((V0) * (1020 - (ALPHA)) + (V1) * (ALPHA)) * 0x101 + 1024) >> 18)
++  ((uint8_t)((((V0) * (1020 - (ALPHA)) + (V1) * (ALPHA)) * 0x101 + 1024) >> 18))
+ 
+ static WEBP_INLINE uint32_t MakeARGB32(int r, int g, int b) {
+   return (0xff000000u | (r << 16) | (g << 8) | b);
+diff --git a/thirdparty/libwebp/src/enc/predictor_enc.c b/thirdparty/libwebp/src/enc/predictor_enc.c
+index 8f17235..6371145 100644
+--- a/thirdparty/libwebp/src/enc/predictor_enc.c
++++ b/thirdparty/libwebp/src/enc/predictor_enc.c
+@@ -217,13 +217,14 @@ static int MaxDiffBetweenPixels(uint32_t p1, uint32_t p2) {
+   return GetMax(GetMax(diff_a, diff_r), GetMax(diff_g, diff_b));
+ }
+ 
+-static int MaxDiffAroundPixel(uint32_t current, uint32_t up, uint32_t down,
+-                              uint32_t left, uint32_t right) {
++static uint8_t MaxDiffAroundPixel(uint32_t current, uint32_t up, uint32_t down,
++                                  uint32_t left, uint32_t right) {
+   const int diff_up = MaxDiffBetweenPixels(current, up);
+   const int diff_down = MaxDiffBetweenPixels(current, down);
+   const int diff_left = MaxDiffBetweenPixels(current, left);
+   const int diff_right = MaxDiffBetweenPixels(current, right);
+-  return GetMax(GetMax(diff_up, diff_down), GetMax(diff_left, diff_right));
++  return (uint8_t)GetMax(GetMax(diff_up, diff_down),
++                         GetMax(diff_left, diff_right));
+ }
+ 
+ static uint32_t AddGreenToBlueAndRed(uint32_t argb) {
+@@ -279,16 +280,16 @@ static uint8_t NearLosslessComponent(uint8_t value, uint8_t predict,
+       // Halve quantization step to avoid crossing boundary. This midpoint is
+       // on the same side of boundary as residual because midpoint >= residual
+       // (since lower is closer than upper) and residual is above the boundary.
+-      return lower + (quantization >> 1);
++      return (uint8_t)(lower + (quantization >> 1));
+     }
+-    return lower;
++    return (uint8_t)lower;
+   } else {
+     // upper is closer to residual than lower.
+     if (residual <= boundary_residual && upper > boundary_residual) {
+       // Halve quantization step to avoid crossing boundary. This midpoint is
+       // on the same side of boundary as residual because midpoint <= residual
+       // (since upper is closer than lower) and residual is below the boundary.
+-      return lower + (quantization >> 1);
++      return (uint8_t)(lower + (quantization >> 1));
+     }
+     return upper & 0xff;
+   }
+diff --git a/thirdparty/libwebp/src/enc/quant_enc.c b/thirdparty/libwebp/src/enc/quant_enc.c
+index 72722fb..5e87f8b 100644
+--- a/thirdparty/libwebp/src/enc/quant_enc.c
++++ b/thirdparty/libwebp/src/enc/quant_enc.c
+@@ -187,7 +187,7 @@ static int ExpandMatrix(VP8Matrix* const m, int type) {
+   for (i = 0; i < 2; ++i) {
+     const int is_ac_coeff = (i > 0);
+     const int bias = kBiasMatrices[type][is_ac_coeff];
+-    m->iq[i] = (1 << QFIX) / m->q[i];
++    m->iq[i] = (uint16_t)((1 << QFIX) / m->q[i]);
+     m->bias[i] = BIAS(bias);
+     // zthresh is the exact value such that QUANTDIV(coeff, iQ, B) is:
+     //   * zero if coeff <= zthresh
+@@ -589,7 +589,7 @@ static int TrellisQuantizeBlock(const VP8Encoder* WEBP_RESTRICT const enc,
+   {
+     score_t cost;
+     const int thresh = mtx->q[1] * mtx->q[1] / 4;
+-    const int last_proba = probas[VP8EncBands[first]][ctx0][0];
++    const uint8_t last_proba = probas[VP8EncBands[first]][ctx0][0];
+ 
+     // compute the position of the last interesting coefficient
+     last = first - 1;
+@@ -692,9 +692,9 @@ static int TrellisQuantizeBlock(const VP8Encoder* WEBP_RESTRICT const enc,
+       }
+       best_cur_score += base_score;
+       // Store best finding in current node.
+-      cur->sign = sign;
+-      cur->level = level;
+-      cur->prev = best_prev;
++      cur->sign = (int8_t)sign;
++      cur->level = (int16_t)level;
++      cur->prev = (int8_t)best_prev;
+       ss_cur[m].score = best_cur_score;
+ 
+       // Now, record best terminal node (and thus best entry in the graph).
+@@ -733,7 +733,7 @@ static int TrellisQuantizeBlock(const VP8Encoder* WEBP_RESTRICT const enc,
+     int nz = 0;
+     int best_node = best_path[1];
+     n = best_path[0];
+-    NODE(n, best_node).prev = best_path[2];  // force best-prev for terminal
++    NODE(n, best_node).prev = (int8_t)best_path[2];  // force best-prev for terminal
+ 
+     for (; n >= first; --n) {
+       const Node* const node = &NODE(n, best_node);
+@@ -850,7 +850,7 @@ static int QuantizeSingle(int16_t* WEBP_RESTRICT const v,
+   if (V > (int)mtx->zthresh[0]) {
+     const int qV = QUANTDIV(V, mtx->iq[0], mtx->bias[0]) * mtx->q[0];
+     const int err = (V - qV);
+-    *v = sign ? -qV : qV;
++    *v = (int16_t)(sign ? -qV : qV);
+     return (sign ? -err : err) >> DSCALE;
+   }
+   *v = 0;
+@@ -874,13 +874,13 @@ static void CorrectDCValues(const VP8EncIterator* WEBP_RESTRICT const it,
+     const int8_t* const left = it->left_derr[ch];
+     int16_t* const c = tmp + ch * 4 * 16;
+     int err0, err1, err2, err3;
+-    c[0 * 16] += (C1 * top[0] + C2 * left[0]) >> (DSHIFT - DSCALE);
++    c[0 * 16] = (int16_t)(c[0 * 16] + ((C1 * top[0] + C2 * left[0]) >> (DSHIFT - DSCALE)));
+     err0 = QuantizeSingle(&c[0 * 16], mtx);
+-    c[1 * 16] += (C1 * top[1] + C2 * err0) >> (DSHIFT - DSCALE);
++    c[1 * 16] = (int16_t)(c[1 * 16] + ((C1 * top[1] + C2 * err0) >> (DSHIFT - DSCALE)));
+     err1 = QuantizeSingle(&c[1 * 16], mtx);
+-    c[2 * 16] += (C1 * err0 + C2 * left[1]) >> (DSHIFT - DSCALE);
++    c[2 * 16] = (int16_t)(c[2 * 16] + ((C1 * err0 + C2 * left[1]) >> (DSHIFT - DSCALE)));
+     err2 = QuantizeSingle(&c[2 * 16], mtx);
+-    c[3 * 16] += (C1 * err1 + C2 * err2) >> (DSHIFT - DSCALE);
++    c[3 * 16] = (int16_t)(c[3 * 16] + ((C1 * err1 + C2 * err2) >> (DSHIFT - DSCALE)));
+     err3 = QuantizeSingle(&c[3 * 16], mtx);
+     // error 'err' is bounded by mtx->q[0] which is 132 at max. Hence
+     // err >> DSCALE will fit in an int8_t type if DSCALE>=1.
+@@ -1146,7 +1146,7 @@ static int PickBestIntra4(VP8EncIterator* WEBP_RESTRICT const it,
+     if (best_block != best_blocks + VP8Scan[it->i4]) {
+       VP8Copy4x4(best_block, best_blocks + VP8Scan[it->i4]);
+     }
+-    rd->modes_i4[it->i4] = best_mode;
++    rd->modes_i4[it->i4] = (uint8_t)best_mode;
+     it->top_nz[it->i4 & 3] = it->left_nz[it->i4 >> 2] = (rd_i4.nz ? 1 : 0);
+   } while (VP8IteratorRotateI4(it, best_blocks));
+ 
+@@ -1306,7 +1306,7 @@ static void RefineUsingDistortion(VP8EncIterator* WEBP_RESTRICT const it,
+         }
+       }
+       i4_bit_sum += mode_costs[best_i4_mode];
+-      rd->modes_i4[it->i4] = best_i4_mode;
++      rd->modes_i4[it->i4] = (uint8_t)best_i4_mode;
+       score_i4 += best_i4_score;
+       if (score_i4 >= best_score || i4_bit_sum > bit_limit) {
+         // Intra4 won't be better than Intra16. Bail out and pick Intra16.
+diff --git a/thirdparty/libwebp/src/enc/syntax_enc.c b/thirdparty/libwebp/src/enc/syntax_enc.c
+index a91a779..fd3ec76 100644
+--- a/thirdparty/libwebp/src/enc/syntax_enc.c
++++ b/thirdparty/libwebp/src/enc/syntax_enc.c
+@@ -133,9 +133,9 @@ static WebPEncodingError PutVP8FrameHeader(const WebPPicture* const pic,
+   vp8_frm_hdr[5] = (VP8_SIGNATURE >> 0) & 0xff;
+   // dimensions
+   vp8_frm_hdr[6] = pic->width & 0xff;
+-  vp8_frm_hdr[7] = pic->width >> 8;
++  vp8_frm_hdr[7] = (uint8_t)(pic->width >> 8);
+   vp8_frm_hdr[8] = pic->height & 0xff;
+-  vp8_frm_hdr[9] = pic->height >> 8;
++  vp8_frm_hdr[9] = (uint8_t)(pic->height >> 8);
+ 
+   if (!pic->writer(vp8_frm_hdr, sizeof(vp8_frm_hdr), pic)) {
+     return VP8_ENC_ERROR_BAD_WRITE;
+diff --git a/thirdparty/libwebp/src/enc/token_enc.c b/thirdparty/libwebp/src/enc/token_enc.c
+index 1002fa9..336f453 100644
+--- a/thirdparty/libwebp/src/enc/token_enc.c
++++ b/thirdparty/libwebp/src/enc/token_enc.c
+@@ -97,7 +97,7 @@ static WEBP_INLINE uint32_t AddToken(VP8TBuffer* const b, uint32_t bit,
+   assert(bit <= 1);
+   if (b->left > 0 || TBufferNewPage(b)) {
+     const int slot = --b->left;
+-    b->tokens[slot] = (bit << 15) | proba_idx;
++    b->tokens[slot] = (uint16_t)((bit << 15) | proba_idx);
+   }
+   VP8RecordStats(bit, stats);
+   return bit;
+@@ -109,7 +109,7 @@ static WEBP_INLINE void AddConstantToken(VP8TBuffer* const b, uint32_t bit,
+   assert(bit <= 1);
+   if (b->left > 0 || TBufferNewPage(b)) {
+     const int slot = --b->left;
+-    b->tokens[slot] = (bit << 15) | FIXED_PROBA_BIT | proba;
++    b->tokens[slot] = (uint16_t)((bit << 15) | FIXED_PROBA_BIT | proba);
+   }
+ }
+ 
+diff --git a/thirdparty/libwebp/src/enc/vp8l_enc.c b/thirdparty/libwebp/src/enc/vp8l_enc.c
+index 73db12f..829c28a 100644
+--- a/thirdparty/libwebp/src/enc/vp8l_enc.c
++++ b/thirdparty/libwebp/src/enc/vp8l_enc.c
+@@ -1408,7 +1408,7 @@ static WEBP_INLINE uint32_t ApplyPaletteHash2(uint32_t color) {
+           prev_idx = COLOR_INDEX;                     \
+           prev_pix = pix;                             \
+         }                                             \
+-        tmp_row[x] = prev_idx;                        \
++        tmp_row[x] = (uint8_t)prev_idx;                        \
+       }                                               \
+       VP8LBundleColorMap(tmp_row, width, xbits, dst); \
+       src += src_stride;                              \
+@@ -1456,7 +1456,7 @@ WEBP_NODISCARD static int ApplyPalette(const uint32_t* src, int src_stride,
+           use_LUT = 0;
+           break;
+         } else {
+-          buffer[ind] = j;
++          buffer[ind] = (uint16_t)j;
+         }
+       }
+       if (use_LUT) break;
+diff --git a/thirdparty/libwebp/src/mux/muxedit.c b/thirdparty/libwebp/src/mux/muxedit.c
+index e16a7e7..964c3e4 100644
+--- a/thirdparty/libwebp/src/mux/muxedit.c
++++ b/thirdparty/libwebp/src/mux/muxedit.c
+@@ -288,7 +288,7 @@ WebPMuxError WebPMuxPushFrame(WebPMux* mux, const WebPMuxFrameInfo* info,
+ 
+   if (mux->images != NULL) {
+     const WebPMuxImage* const image = mux->images;
+-    const uint32_t image_id = (image->header != NULL)
++    const WebPChunkId image_id = (image->header != NULL)
+                                   ? ChunkGetIdFromTag(image->header->tag)
+                                   : WEBP_CHUNK_IMAGE;
+     if (image_id != info->id) {
+diff --git a/thirdparty/libwebp/src/utils/bit_writer_utils.c b/thirdparty/libwebp/src/utils/bit_writer_utils.c
+index 77f8338..50d7c49 100644
+--- a/thirdparty/libwebp/src/utils/bit_writer_utils.c
++++ b/thirdparty/libwebp/src/utils/bit_writer_utils.c
+@@ -74,7 +74,7 @@ static void Flush(VP8BitWriter* const bw) {
+     }
+     if (bw->run > 0) {
+       const int value = (bits & 0x100) ? 0x00 : 0xff;
+-      for (; bw->run > 0; --bw->run) bw->buf[pos++] = value;
++      for (; bw->run > 0; --bw->run) bw->buf[pos++] = (uint8_t)value;
+     }
+     bw->buf[pos++] = bits & 0xff;
+     bw->pos = pos;
+diff --git a/thirdparty/libwebp/src/utils/huffman_encode_utils.c b/thirdparty/libwebp/src/utils/huffman_encode_utils.c
+index c81d96b..c0050c5 100644
+--- a/thirdparty/libwebp/src/utils/huffman_encode_utils.c
++++ b/thirdparty/libwebp/src/utils/huffman_encode_utils.c
+@@ -148,7 +148,7 @@ static void SetBitDepths(const HuffmanTree* const tree,
+     SetBitDepths(&pool[tree->pool_index_left], pool, bit_depths, level + 1);
+     SetBitDepths(&pool[tree->pool_index_right], pool, bit_depths, level + 1);
+   } else {
+-    bit_depths[tree->value] = level;
++    bit_depths[tree->value] = (uint8_t)level;
+   }
+ }
+ 
+@@ -273,7 +273,7 @@ CodeRepeatedValues(int repetitions, HuffmanTreeToken* WEBP_INDEXABLE tokens,
+                    int value, int prev_value) {
+   assert(value <= MAX_ALLOWED_CODE_LENGTH);
+   if (value != prev_value) {
+-    tokens->code = value;
++    tokens->code = (uint8_t)value;
+     tokens->extra_bits = 0;
+     ++tokens;
+     --repetitions;
+@@ -282,14 +282,14 @@ CodeRepeatedValues(int repetitions, HuffmanTreeToken* WEBP_INDEXABLE tokens,
+     if (repetitions < 3) {
+       int i;
+       for (i = 0; i < repetitions; ++i) {
+-        tokens->code = value;
++        tokens->code = (uint8_t)value;
+         tokens->extra_bits = 0;
+         ++tokens;
+       }
+       break;
+     } else if (repetitions < 7) {
+       tokens->code = 16;
+-      tokens->extra_bits = repetitions - 3;
++      tokens->extra_bits = (uint8_t)(repetitions - 3);
+       ++tokens;
+       break;
+     } else {
+@@ -315,12 +315,12 @@ CodeRepeatedZeros(int repetitions, HuffmanTreeToken* WEBP_INDEXABLE tokens) {
+       break;
+     } else if (repetitions < 11) {
+       tokens->code = 17;
+-      tokens->extra_bits = repetitions - 3;
++      tokens->extra_bits = (uint8_t)(repetitions - 3);
+       ++tokens;
+       break;
+     } else if (repetitions < 139) {
+       tokens->code = 18;
+-      tokens->extra_bits = repetitions - 11;
++      tokens->extra_bits = (uint8_t)(repetitions - 11);
+       ++tokens;
+       break;
+     } else {
+@@ -370,7 +370,7 @@ static const uint8_t kReversedBits[16] = {0x0, 0x8, 0x4, 0xc, 0x2, 0xa,
+                                           0x6, 0xe, 0x1, 0x9, 0x5, 0xd,
+                                           0x3, 0xb, 0x7, 0xf};
+ 
+-static uint32_t ReverseBits(int num_bits, uint32_t bits) {
++static uint16_t ReverseBits(int num_bits, uint32_t bits) {
+   uint32_t retval = 0;
+   int i = 0;
+   while (i < num_bits) {
+@@ -379,7 +379,7 @@ static uint32_t ReverseBits(int num_bits, uint32_t bits) {
+     bits >>= 4;
+   }
+   retval >>= (MAX_ALLOWED_CODE_LENGTH + 1 - num_bits);
+-  return retval;
++  return (uint16_t)retval;
+ }
+ 
+ // Get the actual bit values for a tree of bit depths.
+diff --git a/thirdparty/libwebp/src/utils/huffman_utils.c b/thirdparty/libwebp/src/utils/huffman_utils.c
+index ccfc2c9..4a9a364 100644
+--- a/thirdparty/libwebp/src/utils/huffman_utils.c
++++ b/thirdparty/libwebp/src/utils/huffman_utils.c
+@@ -140,7 +140,7 @@ static int BuildHuffmanTable(HuffmanCode* const WEBP_BIDI_INDEXABLE root_table,
+         if (offset[symbol_code_length] >= code_lengths_size) {
+           return 0;
+         }
+-        sorted[offset[symbol_code_length]++] = symbol;
++        sorted[offset[symbol_code_length]++] = (uint16_t)symbol;
+       } else {
+         offset[symbol_code_length]++;
+       }
+diff --git a/thirdparty/libwebp/src/utils/palette.c b/thirdparty/libwebp/src/utils/palette.c
+index f2abb4f..23d7879 100644
+--- a/thirdparty/libwebp/src/utils/palette.c
++++ b/thirdparty/libwebp/src/utils/palette.c
+@@ -243,7 +243,7 @@ static void CoOccurrenceFindMax(
+     for (j = 0; j < num_colors; ++j) sum += cooccurrence[i * num_colors + j];
+     if (sum > best_sum) {
+       best_sum = sum;
+-      *c1 = i;
++      *c1 = (uint8_t)i;
+     }
+   }
+   // Find the index that is most frequently found adjacent to *c1.
+@@ -252,7 +252,7 @@ static void CoOccurrenceFindMax(
+   for (i = 0; i < num_colors; ++i) {
+     if (cooccurrence[*c1 * num_colors + i] > best_cooccurrence) {
+       best_cooccurrence = cooccurrence[*c1 * num_colors + i];
+-      *c2 = i;
++      *c2 = (uint8_t)i;
+     }
+   }
+   assert(*c1 != *c2);
+@@ -524,7 +524,7 @@ WEBP_NODISCARD static int PaletteSortModifiedZeng(
+     best_sum->sum = 0u;
+     for (i = 0, j = 0; i < num_colors; ++i) {
+       if (i == remapping[0] || i == remapping[1]) continue;
+-      sums[j].index = i;
++      sums[j].index = (uint8_t)i;
+       sums[j].sum = cooccurrence[i * num_colors + remapping[0]] +
+                     cooccurrence[i * num_colors + remapping[1]];
+       if (sums[j].sum > best_sum->sum) best_sum = &sums[j];
+diff --git a/thirdparty/libwebp/src/utils/quant_levels_dec_utils.c b/thirdparty/libwebp/src/utils/quant_levels_dec_utils.c
+index b4ac8da..8b4e052 100644
+--- a/thirdparty/libwebp/src/utils/quant_levels_dec_utils.c
++++ b/thirdparty/libwebp/src/utils/quant_levels_dec_utils.c
+@@ -189,8 +189,8 @@ static void InitCorrectionLUT(
+             : (i < threshold1) ? max_threshold * (threshold1 - i) / delta
+                                : 0;
+     c >>= LFIX;
+-    lut[+i] = +c;
+-    lut[-i] = -c;
++    lut[+i] = (int16_t)+c;
++    lut[-i] = (int16_t)-c;
+   }
+   lut[0] = 0;
+ }

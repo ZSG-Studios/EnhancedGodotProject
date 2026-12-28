@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="OggPacketSequencePlayback" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Internal read cursor over an [OggPacketSequence].
+	</brief_description>
+	<description>
+		Tracks a playback position (page and packet) within an [OggPacketSequence] so that a decoder can read its Ogg packets in order and seek by granule position. Audio stream playbacks such as [AudioStreamPlaybackOggVorbis] create one for each playback instance.
+		This class exposes no methods or properties to scripts; it is used internally by the engine.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

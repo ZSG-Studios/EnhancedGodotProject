@@ -1,0 +1,424 @@
+diff --git a/thirdparty/libvorbis/block.c b/thirdparty/libvorbis/block.c
+index fb758cd..492a771 100644
+--- a/thirdparty/libvorbis/block.c
++++ b/thirdparty/libvorbis/block.c
+@@ -246,9 +246,9 @@ static int _vds_shared_init(vorbis_dsp_state *v,vorbis_info *vi,int encp){
+   v->pcm=_ogg_malloc(vi->channels*sizeof(*v->pcm));
+   v->pcmret=_ogg_malloc(vi->channels*sizeof(*v->pcmret));
+   {
+-    int i;
+-    for(i=0;i<vi->channels;i++)
+-      v->pcm[i]=_ogg_calloc(v->pcm_storage,sizeof(*v->pcm[i]));
++    int ch;
++    for(ch=0;ch<vi->channels;ch++)
++      v->pcm[ch]=_ogg_calloc(v->pcm_storage,sizeof(*v->pcm[ch]));
+   }
+ 
+   /* all 1 (large block) or 0 (small block) */
+@@ -1035,9 +1035,9 @@ int vorbis_synthesis_lapout(vorbis_dsp_state *v,float ***pcm){
+   }
+ 
+   if(pcm){
+-    int i;
+-    for(i=0;i<vi->channels;i++)
+-      v->pcmret[i]=v->pcm[i]+v->pcm_returned;
++    int ch;
++    for(ch=0;ch<vi->channels;ch++)
++      v->pcmret[ch]=v->pcm[ch]+v->pcm_returned;
+     *pcm=v->pcmret;
+   }
+ 
+diff --git a/thirdparty/libvorbis/floor1.c b/thirdparty/libvorbis/floor1.c
+index 00a5a97..8dc17da 100644
+--- a/thirdparty/libvorbis/floor1.c
++++ b/thirdparty/libvorbis/floor1.c
+@@ -455,7 +455,7 @@ static int accumulate_fit(const float *flr,const float *mdct,
+ 
+ static int fit_line(lsfit_acc *a,int fits,int *y0,int *y1,
+                     vorbis_info_floor1 *info){
+-  double xb=0,yb=0,x2b=0,y2b=0,xyb=0,bn=0;
++  double xb=0,yb=0,x2b=0,xyb=0,bn=0;
+   int i;
+   int x0=a[0].x0;
+   int x1=a[fits-1].x1;
+@@ -466,7 +466,6 @@ static int fit_line(lsfit_acc *a,int fits,int *y0,int *y1,
+     xb+=a[i].xb + a[i].xa * weight;
+     yb+=a[i].yb + a[i].ya * weight;
+     x2b+=a[i].x2b + a[i].x2a * weight;
+-    y2b+=a[i].y2b + a[i].y2a * weight;
+     xyb+=a[i].xyb + a[i].xya * weight;
+     bn+=a[i].bn + a[i].an * weight;
+   }
+@@ -475,7 +474,6 @@ static int fit_line(lsfit_acc *a,int fits,int *y0,int *y1,
+     xb+=   x0;
+     yb+=  *y0;
+     x2b+=  x0 *  x0;
+-    y2b+= *y0 * *y0;
+     xyb+= *y0 *  x0;
+     bn++;
+   }
+@@ -484,7 +482,6 @@ static int fit_line(lsfit_acc *a,int fits,int *y0,int *y1,
+     xb+=   x1;
+     yb+=  *y1;
+     x2b+=  x1 *  x1;
+-    y2b+= *y1 * *y1;
+     xyb+= *y1 *  x1;
+     bn++;
+   }
+@@ -493,10 +490,10 @@ static int fit_line(lsfit_acc *a,int fits,int *y0,int *y1,
+     double denom=(bn*x2b-xb*xb);
+ 
+     if(denom>0.){
+-      double a=(yb*x2b-xyb*xb)/denom;
++      double intercept=(yb*x2b-xyb*xb)/denom;
+       double b=(bn*xyb-xb*yb)/denom;
+-      *y0=rint(a+b*x0);
+-      *y1=rint(a+b*x1);
++      *y0=rint(intercept+b*x0);
++      *y1=rint(intercept+b*x1);
+ 
+       /* limit to our range! */
+       if(*y0>1023)*y0=1023;
+@@ -710,10 +707,10 @@ int *floor1_fit(vorbis_block *vb,vorbis_look_floor1 *look,
+       int hn=look->hineighbor[i-2];
+       int x0=info->postlist[ln];
+       int x1=info->postlist[hn];
+-      int y0=output[ln];
+-      int y1=output[hn];
++      int yln=output[ln];
++      int yhn=output[hn];
+ 
+-      int predicted=render_point(x0,x1,y0,y1,info->postlist[i]);
++      int predicted=render_point(x0,x1,yln,yhn,info->postlist[i]);
+       int vx=post_Y(fit_valueA,fit_valueB,i);
+ 
+       if(vx>=0 && predicted!=vx){
+diff --git a/thirdparty/libvorbis/lpc.c b/thirdparty/libvorbis/lpc.c
+index 877da47..4b67936 100644
+--- a/thirdparty/libvorbis/lpc.c
++++ b/thirdparty/libvorbis/lpc.c
+@@ -58,6 +58,8 @@ Carsten Bormann
+    Output: m lpc coefficients, excitation energy */
+ 
+ float vorbis_lpc_from_data(float *data,float *lpci,int n,int m){
++  /* a negative order has no aut[0] to compute; it was undefined before */
++  if(m<0)return 0.f;
+   double *aut=alloca(sizeof(*aut)*(m+1));
+   double *lpc=alloca(sizeof(*lpc)*(m));
+   double error;
+@@ -65,12 +67,12 @@ float vorbis_lpc_from_data(float *data,float *lpci,int n,int m){
+   int i,j;
+ 
+   /* autocorrelation, p+1 lag coefficients */
+-  j=m+1;
+-  while(j--){
++  j=m;
++  do{
+     double d=0; /* double needed for accumulator depth */
+     for(i=j;i<n;i++)d+=(double)data[i]*data[i-j];
+     aut[j]=d;
+-  }
++  }while(j--);
+ 
+   /* Generate lpc coefficients from autocorr values */
+ 
+diff --git a/thirdparty/libvorbis/mdct.c b/thirdparty/libvorbis/mdct.c
+index 2a0ff8d..ddc81c1 100644
+--- a/thirdparty/libvorbis/mdct.c
++++ b/thirdparty/libvorbis/mdct.c
+@@ -75,14 +75,14 @@ void mdct_init(mdct_lookup *lookup,int n){
+   /* bitreverse lookup... */
+ 
+   {
+-    int mask=(1<<(log2n-1))-1,i,j;
++    int mask=(1<<(log2n-1))-1,k,j;
+     int msb=1<<(log2n-2);
+-    for(i=0;i<n/8;i++){
++    for(k=0;k<n/8;k++){
+       int acc=0;
+       for(j=0;msb>>j;j++)
+-        if((msb>>j)&i)acc|=1<<j;
+-      bitrev[i*2]=((~acc)&mask)-1;
+-      bitrev[i*2+1]=acc;
++        if((msb>>j)&k)acc|=1<<j;
++      bitrev[k*2]=((~acc)&mask)-1;
++      bitrev[k*2+1]=acc;
+ 
+     }
+   }
+@@ -436,55 +436,55 @@ void mdct_backward(mdct_lookup *init, DATA_TYPE *in, DATA_TYPE *out){
+   {
+     DATA_TYPE *oX1=out+n2+n4;
+     DATA_TYPE *oX2=out+n2+n4;
+-    DATA_TYPE *iX =out;
++    DATA_TYPE *iY =out;
+     T             =init->trig+n2;
+ 
+     do{
+       oX1-=4;
+ 
+-      oX1[3]  =  MULT_NORM (iX[0] * T[1] - iX[1] * T[0]);
+-      oX2[0]  = -MULT_NORM (iX[0] * T[0] + iX[1] * T[1]);
++      oX1[3]  =  MULT_NORM (iY[0] * T[1] - iY[1] * T[0]);
++      oX2[0]  = -MULT_NORM (iY[0] * T[0] + iY[1] * T[1]);
+ 
+-      oX1[2]  =  MULT_NORM (iX[2] * T[3] - iX[3] * T[2]);
+-      oX2[1]  = -MULT_NORM (iX[2] * T[2] + iX[3] * T[3]);
++      oX1[2]  =  MULT_NORM (iY[2] * T[3] - iY[3] * T[2]);
++      oX2[1]  = -MULT_NORM (iY[2] * T[2] + iY[3] * T[3]);
+ 
+-      oX1[1]  =  MULT_NORM (iX[4] * T[5] - iX[5] * T[4]);
+-      oX2[2]  = -MULT_NORM (iX[4] * T[4] + iX[5] * T[5]);
++      oX1[1]  =  MULT_NORM (iY[4] * T[5] - iY[5] * T[4]);
++      oX2[2]  = -MULT_NORM (iY[4] * T[4] + iY[5] * T[5]);
+ 
+-      oX1[0]  =  MULT_NORM (iX[6] * T[7] - iX[7] * T[6]);
+-      oX2[3]  = -MULT_NORM (iX[6] * T[6] + iX[7] * T[7]);
++      oX1[0]  =  MULT_NORM (iY[6] * T[7] - iY[7] * T[6]);
++      oX2[3]  = -MULT_NORM (iY[6] * T[6] + iY[7] * T[7]);
+ 
+       oX2+=4;
+-      iX    +=   8;
++      iY    +=   8;
+       T     +=   8;
+-    }while(iX<oX1);
++    }while(iY<oX1);
+ 
+-    iX=out+n2+n4;
++    iY=out+n2+n4;
+     oX1=out+n4;
+     oX2=oX1;
+ 
+     do{
+       oX1-=4;
+-      iX-=4;
++      iY-=4;
+ 
+-      oX2[0] = -(oX1[3] = iX[3]);
+-      oX2[1] = -(oX1[2] = iX[2]);
+-      oX2[2] = -(oX1[1] = iX[1]);
+-      oX2[3] = -(oX1[0] = iX[0]);
++      oX2[0] = -(oX1[3] = iY[3]);
++      oX2[1] = -(oX1[2] = iY[2]);
++      oX2[2] = -(oX1[1] = iY[1]);
++      oX2[3] = -(oX1[0] = iY[0]);
+ 
+       oX2+=4;
+-    }while(oX2<iX);
++    }while(oX2<iY);
+ 
+-    iX=out+n2+n4;
++    iY=out+n2+n4;
+     oX1=out+n2+n4;
+     oX2=out+n2;
+     do{
+       oX1-=4;
+-      oX1[0]= iX[3];
+-      oX1[1]= iX[2];
+-      oX1[2]= iX[1];
+-      oX1[3]= iX[0];
+-      iX+=4;
++      oX1[0]= iY[3];
++      oX1[1]= iY[2];
++      oX1[2]= iY[1];
++      oX1[3]= iY[0];
++      iY+=4;
+     }while(oX1>oX2);
+   }
+ }
+diff --git a/thirdparty/libvorbis/psy.c b/thirdparty/libvorbis/psy.c
+index d0901bf..b45fc20 100644
+--- a/thirdparty/libvorbis/psy.c
++++ b/thirdparty/libvorbis/psy.c
+@@ -235,14 +235,14 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+ 
+ 
+       for(j=0;j<EHMER_MAX;j++){
+-        int bin=fromOC(j*.125+i*.5-2.)/binHz;
+-        if(bin<0){
++        int obin=fromOC(j*.125+i*.5-2.)/binHz;
++        if(obin<0){
+           ret[i][m][j+2]=-999.;
+         }else{
+-          if(bin>=n){
++          if(obin>=n){
+             ret[i][m][j+2]=-999.;
+           }else{
+-            ret[i][m][j+2]=brute_buffer[bin];
++            ret[i][m][j+2]=brute_buffer[obin];
+           }
+         }
+       }
+@@ -708,12 +708,17 @@ void _vp_noisemask(vorbis_look_psy *p,
+                    float *logmask){
+ 
+   int i,n=p->n;
++  /* bark_noise_hybridmp reads element 0; an empty block has none */
++  if(n<=0)return;
+   float *work=alloca(n*sizeof(*work));
+ 
+   bark_noise_hybridmp(n,p->bark,logmdct,logmask,
+                       140.,-1);
+ 
+-  for(i=0;i<n;i++)work[i]=logmdct[i]-logmask[i];
++  i=0;
++  do{
++    work[i]=logmdct[i]-logmask[i];
++  }while(++i<n);
+ 
+   bark_noise_hybridmp(n,p->bark,work,logmask,0.,
+                       p->vi->noisewindowfixed);
+diff --git a/thirdparty/libvorbis/vorbisfile.c b/thirdparty/libvorbis/vorbisfile.c
+index 0c20f7d..1fc2dec 100644
+--- a/thirdparty/libvorbis/vorbisfile.c
++++ b/thirdparty/libvorbis/vorbisfile.c
+@@ -1110,10 +1110,10 @@ long ov_bitrate(OggVorbis_File *vf,int i){
+   if(!vf->seekable && i!=0)return(ov_bitrate(vf,0));
+   if(i<0){
+     ogg_int64_t bits=0;
+-    int i;
++    int link;
+     float br;
+-    for(i=0;i<vf->links;i++)
+-      bits+=(vf->offsets[i+1]-vf->dataoffsets[i])*8;
++    for(link=0;link<vf->links;link++)
++      bits+=(vf->offsets[link+1]-vf->dataoffsets[link])*8;
+     /* This once read: return(rint(bits/ov_time_total(vf,-1)));
+      * gcc 3.x on x86 miscompiled this at optimisation level 2 and above,
+      * so this is slightly transformed to make it work.
+@@ -1178,9 +1178,9 @@ ogg_int64_t ov_raw_total(OggVorbis_File *vf,int i){
+   if(!vf->seekable || i>=vf->links)return(OV_EINVAL);
+   if(i<0){
+     ogg_int64_t acc=0;
+-    int i;
+-    for(i=0;i<vf->links;i++)
+-      acc+=ov_raw_total(vf,i);
++    int link;
++    for(link=0;link<vf->links;link++)
++      acc+=ov_raw_total(vf,link);
+     return(acc);
+   }else{
+     return(vf->offsets[i+1]-vf->offsets[i]);
+@@ -1197,9 +1197,9 @@ ogg_int64_t ov_pcm_total(OggVorbis_File *vf,int i){
+   if(!vf->seekable || i>=vf->links)return(OV_EINVAL);
+   if(i<0){
+     ogg_int64_t acc=0;
+-    int i;
+-    for(i=0;i<vf->links;i++)
+-      acc+=ov_pcm_total(vf,i);
++    int link;
++    for(link=0;link<vf->links;link++)
++      acc+=ov_pcm_total(vf,link);
+     return(acc);
+   }else{
+     return(vf->pcmlengths[i*2+1]);
+@@ -1216,9 +1216,9 @@ double ov_time_total(OggVorbis_File *vf,int i){
+   if(!vf->seekable || i>=vf->links)return(OV_EINVAL);
+   if(i<0){
+     double acc=0;
+-    int i;
+-    for(i=0;i<vf->links;i++)
+-      acc+=ov_time_total(vf,i);
++    int link;
++    for(link=0;link<vf->links;link++)
++      acc+=ov_time_total(vf,link);
+     return(acc);
+   }else{
+     return((double)(vf->pcmlengths[i*2+1])/vf->vi[i].rate);
+@@ -1600,14 +1600,14 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
+       /* Bisection found our page. seek to it, update pcm offset. Easier case than
+          raw_seek, don't keep packets preceding granulepos. */
+ 
+-      ogg_page og;
++      ogg_page best_og;
+       ogg_packet op;
+ 
+       /* seek */
+       result=_seek_helper(vf,best);
+       vf->pcm_offset=-1;
+       if(result) goto seek_error;
+-      result=_get_next_page(vf,&og,-1);
++      result=_get_next_page(vf,&best_og,-1);
+       if(result<0) goto seek_error;
+ 
+       if(link!=vf->current_link){
+@@ -1623,7 +1623,7 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
+       }
+ 
+       ogg_stream_reset_serialno(&vf->os,vf->current_serialno);
+-      ogg_stream_pagein(&vf->os,&og);
++      ogg_stream_pagein(&vf->os,&best_og);
+ 
+       /* pull out all but last packet; the one with granulepos */
+       while(1){
+@@ -1639,11 +1639,11 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
+              it's either a bug or a broken stream */
+           result=best;
+           while(result>vf->dataoffsets[link]){
+-            result=_get_prev_page(vf,result,&og);
++            result=_get_prev_page(vf,result,&best_og);
+             if(result<0) goto seek_error;
+-            if(ogg_page_serialno(&og)==vf->current_serialno &&
+-               (ogg_page_granulepos(&og)>-1 ||
+-                !ogg_page_continued(&og))){
++            if(ogg_page_serialno(&best_og)==vf->current_serialno &&
++               (ogg_page_granulepos(&best_og)>-1 ||
++                !ogg_page_continued(&best_og))){
+               return ov_raw_seek(vf,result);
+             }
+           }
+@@ -1695,8 +1695,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+     ogg_packet op;
+     ogg_page og;
+ 
+-    int ret=ogg_stream_packetpeek(&vf->os,&op);
+-    if(ret>0){
++    int pret=ogg_stream_packetpeek(&vf->os,&op);
++    if(pret>0){
+       thisblock=vorbis_packet_blocksize(vf->vi+vf->current_link,&op);
+       if(thisblock<0){
+         ogg_stream_packetout(&vf->os,NULL);
+@@ -1729,7 +1729,7 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+       lastblock=thisblock;
+ 
+     }else{
+-      if(ret<0 && ret!=OV_HOLE)break;
++      if(pret<0 && pret!=OV_HOLE)break;
+ 
+       /* suck in a new page */
+       if(_get_next_page(vf,&og,-1)<0)break;
+@@ -1747,8 +1747,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+         vf->ready_state=STREAMSET;
+         vf->current_serialno=ogg_page_serialno(&og);
+         ogg_stream_reset_serialno(&vf->os,serialno);
+-        ret=_make_decode_ready(vf);
+-        if(ret)return ret;
++        pret=_make_decode_ready(vf);
++        if(pret)return pret;
+         lastblock=0;
+       }
+ 
+@@ -2075,16 +2075,16 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+           vorbis_fpu_restore(fpu);
+ 
+         }else{
+-          int val;
++          int sval;
+           vorbis_fpu_setround(&fpu);
+           for(j=0;j<samples;j++)
+             for(i=0;i<channels;i++){
+-              val=vorbis_ftoi(pcm[i][j]*32768.f);
+-              if(val>32767)val=32767;
+-              else if(val<-32768)val=-32768;
+-              val+=off;
+-              *buffer++=(val&0xff);
+-              *buffer++=(val>>8);
++              sval=vorbis_ftoi(pcm[i][j]*32768.f);
++              if(sval>32767)sval=32767;
++              else if(sval<-32768)sval=-32768;
++              sval+=off;
++              *buffer++=(sval&0xff);
++              *buffer++=(sval>>8);
+                   }
+           vorbis_fpu_restore(fpu);
+ 

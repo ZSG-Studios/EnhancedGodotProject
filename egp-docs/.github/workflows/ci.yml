@@ -1,0 +1,96 @@
+name: Continuous integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      egp_workspace_ref:
+        description: Exact reviewed EGP integration commit (40 hexadecimal characters)
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Style checks via prek
+        uses: j178/prek-action@v3.1.2
+
+      - name: Custom RST checks (check-rst.sh)
+        run: |
+          bash ./_tools/check-rst.sh
+
+      - name: Get Python version
+        id: pythonv
+        run: |
+          echo "PYTHON_VERSION=$(python --version)" >> $GITHUB_OUTPUT
+
+      - name: Restore cached virtualenv
+        uses: actions/cache/restore@v6
+        with:
+          key: venv-${{ runner.os }}-${{ steps.pythonv.outputs.PYTHON_VERSION }}-${{ hashFiles('requirements.txt') }}
+          path: .egp-data/cache/docs-venv
+
+      - name: Install dependencies
+        run: |
+          python -m venv .egp-data/cache/docs-venv
+          source .egp-data/cache/docs-venv/bin/activate
+          python -m pip install -r requirements.txt
+          echo "$VIRTUAL_ENV/bin" >> $GITHUB_PATH
+          echo "VIRTUAL_ENV=$VIRTUAL_ENV" >> $GITHUB_ENV
+
+      - name: Save virtualenv cache
+        uses: actions/cache/save@v6
+        with:
+          key: venv-${{ runner.os }}-${{ steps.pythonv.outputs.PYTHON_VERSION }}-${{ hashFiles('requirements.txt') }}
+          path: .egp-data/cache/docs-venv
+
+      - name: Require a pinned EGP xmake workspace
+        shell: bash
+        env:
+          EGP_WORKSPACE_REF: ${{ inputs.egp_workspace_ref || vars.EGP_WORKSPACE_REF }}
+        run: |
+          if [[ ! "$EGP_WORKSPACE_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::Set EGP_WORKSPACE_REF to the reviewed integration commit containing the xmake graph."
+            exit 2
+          fi
+      - name: Stage the pinned EGP xmake graph
+        uses: actions/checkout@v7
+        with:
+          repository: ZSG-Studios/EnhancedGodotProject
+          ref: ${{ inputs.egp_workspace_ref || vars.EGP_WORKSPACE_REF }}
+          path: .egp-data/tests/ci-integration
+          persist-credentials: false
+      - name: Bootstrap isolated xmake 3.1.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          graph="$GITHUB_WORKSPACE/.egp-data/tests/ci-integration"
+          test -f "$graph/egp-tools/xmake/docs/ecosystem.lua"
+          tool="$GITHUB_WORKSPACE/.egp-data/cache/xmake/tool/xmake"
+          mkdir -p "$(dirname "$tool")"
+          curl --fail --location --retry 3 https://github.com/xmake-io/xmake/releases/download/v3.1.3/xmake-bundle-v3.1.3.linux.x86_64 --output "$tool"
+          echo "7bafe5bfde5cd57bc961c4fd6fe1b8bc20b349ee02cdbc9b45d63f44daa621af  $tool" | sha256sum --check
+          chmod +x "$tool"
+          echo "$(dirname "$tool")" >> "$GITHUB_PATH"
+          echo "EGP_XMAKE_WORKSPACE=$graph" >> "$GITHUB_ENV"
+          echo "XMAKE_CONFIGDIR=$GITHUB_WORKSPACE/.egp-data/cache/xmake/ci-config" >> "$GITHUB_ENV"
+          echo "XMAKE_GLOBALDIR=$GITHUB_WORKSPACE/.egp-data/cache/xmake/ci-global" >> "$GITHUB_ENV"
+          echo "XMAKE_ROOT=y" >> "$GITHUB_ENV"
+          "$tool" --version
+
+      # Use dummy builder to improve performance as we don't need the generated HTML in this workflow.
+      - name: Sphinx build
+        run: |
+          source .egp-data/cache/docs-venv/bin/activate
+          xmake f -P "$EGP_XMAKE_WORKSPACE" -F "$EGP_XMAKE_WORKSPACE/egp-tools/xmake/docs/ecosystem.lua" -p linux -a x86_64 -m debug -y --egp_docs_source="$GITHUB_WORKSPACE" --egp_docs_builder=dummy --egp_docs_werror=y
+          xmake build -P "$EGP_XMAKE_WORKSPACE" -F "$EGP_XMAKE_WORKSPACE/egp-tools/xmake/docs/ecosystem.lua" -j1 egp-docs

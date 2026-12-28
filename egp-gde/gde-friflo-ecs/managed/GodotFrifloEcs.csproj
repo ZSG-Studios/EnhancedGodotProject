@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <GodotProjectDir>$(MSBuildProjectDirectory)</GodotProjectDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="GodotProjectDir" />
+    <PackageReference Include="GodotSharp" Version="4.9.0-dev" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.9.0-dev" PrivateAssets="all" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Reference Include="Friflo.Engine.ECS" HintPath="$(FrifloEcsAssemblyPath)" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckFrifloEcsInput" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(FrifloEcsAssemblyPath)')"
+           Text="Build the pinned upstream with install.ps1 or supply its Friflo.Engine.ECS.dll via FrifloEcsAssemblyPath." />
+  </Target>
+</Project>

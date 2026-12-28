@@ -1,0 +1,15 @@
+diff --git a/thirdparty/glslang/glslang/Include/Common.h b/thirdparty/glslang/glslang/Include/Common.h
+--- a/thirdparty/glslang/glslang/Include/Common.h
++++ b/thirdparty/glslang/glslang/Include/Common.h
+@@ -91,11 +91,6 @@
+     #define GLSLANG_PRINTF_FORMAT(fmt, args) __attribute__((format(printf, fmt, args)))
+ #else
+     #define GLSLANG_PRINTF_FORMAT(fmt, args)
+-#endif
+-
+-/* windows only pragma */
+-#ifdef _MSC_VER
+-    #pragma warning(disable : 4201) // nameless union
+ #endif
+ 
+ // Allow compilation to WASI which does not support threads yet.

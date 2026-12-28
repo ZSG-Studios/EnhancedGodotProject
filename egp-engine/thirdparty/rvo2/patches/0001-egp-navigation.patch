@@ -1,0 +1,2789 @@
+diff --git a/thirdparty/rvo2/rvo2_2d/Agent2d.cpp b/thirdparty/rvo2/rvo2_2d/Agent2d.cpp
+index beca7cb..62a81de 100644
+--- a/thirdparty/rvo2/rvo2_2d/Agent2d.cpp
++++ b/thirdparty/rvo2/rvo2_2d/Agent2d.cpp
+@@ -32,10 +32,12 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ /**
+- * @file  Agent.cc
+- * @brief Defines the Agent class.
++ * @file  Agent2d.cpp
++ * @brief Defines the Agent2D class.
+  */
+
+-#include "Agent.h"
++#include "Agent2d.h"
+
+ #include <algorithm>
+@@ -43,11 +45,10 @@
+ #include <limits>
+
+-#include "KdTree.h"
+-#include "Obstacle.h"
++#include "KdTree2d.h"
++#include "Obstacle2d.h"
+
+-namespace RVO {
+-namespace {
++namespace RVO2D {
+ /**
+- * @relates        Agent
++ * @relates        Agent2D
+  * @brief          Solves a one-dimensional linear program on a specified line
+  *                 subject to linear constraints defined by lines and a circular
+@@ -133,5 +134,5 @@ bool linearProgram1(const std::vector<Line> &lines, std::size_t lineNo,
+
+ /**
+- * @relates        Agent
++ * @relates        Agent2D
+  * @brief          Solves a two-dimensional linear program subject to linear
+  *                 constraints defined by lines and a circular constraint.
+@@ -178,5 +179,5 @@ std::size_t linearProgram2(const std::vector<Line> &lines, float radius,
+
+ /**
+- * @relates        Agent
++ * @relates        Agent2D
+  * @brief          Solves a two-dimensional linear program subject to linear
+  *                 constraints defined by lines and a circular constraint.
+@@ -241,7 +242,6 @@ void linearProgram3(const std::vector<Line> &lines, std::size_t numObstLines,
+   }
+ }
+-} /* namespace */
+
+-Agent::Agent()
++Agent2D::Agent2D()
+     : id_(0U),
+       maxNeighbors_(0U),
+@@ -252,10 +252,10 @@ Agent::Agent()
+       timeHorizonObst_(0.0F) {}
+
+-Agent::~Agent() {}
++Agent2D::~Agent2D() {}
+
+-void Agent::computeNeighbors(const KdTree *kdTree) {
++void Agent2D::computeNeighbors(RVOSimulator2D *sim) {
+   obstacleNeighbors_.clear();
+   const float range = timeHorizonObst_ * maxSpeed_ + radius_;
+-  kdTree->computeObstacleNeighbors(this, range * range);
++  sim->kdTree_->computeObstacleNeighbors(this, range * range);
+
+   agentNeighbors_.clear();
+@@ -263,10 +263,10 @@ void Agent::computeNeighbors(const KdTree *kdTree) {
+   if (maxNeighbors_ > 0U) {
+     float rangeSq = neighborDist_ * neighborDist_;
+-    kdTree->computeAgentNeighbors(this, rangeSq);
++    sim->kdTree_->computeAgentNeighbors(this, rangeSq);
+   }
+ }
+
+ /* Search for the best new velocity. */
+-void Agent::computeNewVelocity(float timeStep) {
++void Agent2D::computeNewVelocity(RVOSimulator2D *sim) {
+   orcaLines_.clear();
+
+@@ -275,6 +275,6 @@ void Agent::computeNewVelocity(float timeStep) {
+   /* Create obstacle ORCA lines. */
+   for (std::size_t i = 0U; i < obstacleNeighbors_.size(); ++i) {
+-    const Obstacle *obstacle1 = obstacleNeighbors_[i].second;
+-    const Obstacle *obstacle2 = obstacle1->next_;
++    const Obstacle2D *obstacle1 = obstacleNeighbors_[i].second;
++    const Obstacle2D *obstacle2 = obstacle1->nextObstacle_;
+
+     const Vector2 relativePosition1 = obstacle1->point_ - position_;
+@@ -332,5 +332,5 @@ void Agent::computeNewVelocity(float timeStep) {
+        * taken care of by neighboring obstacle */
+       if (obstacle2->isConvex_ &&
+-          det(relativePosition2, obstacle2->direction_) >= 0.0F) {
++          det(relativePosition2, obstacle2->unitDir_) >= 0.0F) {
+         line.point = Vector2(0.0F, 0.0F);
+         line.direction =
+@@ -345,5 +345,5 @@ void Agent::computeNewVelocity(float timeStep) {
+       /* Collision with obstacle segment. */
+       line.point = Vector2(0.0F, 0.0F);
+-      line.direction = -obstacle1->direction_;
++      line.direction = -obstacle1->unitDir_;
+       orcaLines_.push_back(line);
+       continue;
+@@ -356,5 +356,5 @@ void Agent::computeNewVelocity(float timeStep) {
+
+     if (s < 0.0F && distSqLine <= radiusSq) {
+-      /* Obstacle viewed obliquely so that left vertex defines velocity
++      /* Obstacle2D viewed obliquely so that left vertex defines velocity
+        * obstacle. */
+       if (!obstacle1->isConvex_) {
+@@ -377,5 +377,5 @@ void Agent::computeNewVelocity(float timeStep) {
+           distSq1;
+     } else if (s > 1.0F && distSqLine <= radiusSq) {
+-      /* Obstacle viewed obliquely so that right vertex defines velocity
++      /* Obstacle2D viewed obliquely so that right vertex defines velocity
+        * obstacle. */
+       if (!obstacle2->isConvex_) {
+@@ -408,5 +408,5 @@ void Agent::computeNewVelocity(float timeStep) {
+       } else {
+         /* Left vertex non-convex; left leg extends cut-off line. */
+-        leftLegDirection = -obstacle1->direction_;
++        leftLegDirection = -obstacle1->unitDir_;
+       }
+
+@@ -420,5 +420,5 @@ void Agent::computeNewVelocity(float timeStep) {
+       } else {
+         /* Right vertex non-convex; right leg extends cut-off line. */
+-        rightLegDirection = obstacle1->direction_;
++        rightLegDirection = obstacle1->unitDir_;
+       }
+     }
+@@ -427,5 +427,5 @@ void Agent::computeNewVelocity(float timeStep) {
+      * cutoff-line of neighboring edge instead. If velocity projected on
+      * "foreign" leg, no constraint is added. */
+-    const Obstacle *const leftNeighbor = obstacle1->previous_;
++    const Obstacle2D *const leftNeighbor = obstacle1->prevObstacle_;
+
+     bool isLeftLegForeign = false;
+@@ -433,14 +433,14 @@ void Agent::computeNewVelocity(float timeStep) {
+
+     if (obstacle1->isConvex_ &&
+-        det(leftLegDirection, -leftNeighbor->direction_) >= 0.0F) {
++        det(leftLegDirection, -leftNeighbor->unitDir_) >= 0.0F) {
+       /* Left leg points into obstacle. */
+-      leftLegDirection = -leftNeighbor->direction_;
++      leftLegDirection = -leftNeighbor->unitDir_;
+       isLeftLegForeign = true;
+     }
+
+     if (obstacle2->isConvex_ &&
+-        det(rightLegDirection, obstacle2->direction_) <= 0.0F) {
++        det(rightLegDirection, obstacle2->unitDir_) <= 0.0F) {
+       /* Right leg points into obstacle. */
+-      rightLegDirection = obstacle2->direction_;
++      rightLegDirection = obstacle2->unitDir_;
+       isRightLegForeign = true;
+     }
+@@ -501,5 +501,5 @@ void Agent::computeNewVelocity(float timeStep) {
+     if (distSqCutoff <= distSqLeft && distSqCutoff <= distSqRight) {
+       /* Project on cut-off line. */
+-      line.direction = -obstacle1->direction_;
++      line.direction = -obstacle1->unitDir_;
+       line.point =
+           leftCutoff + radius_ * invTimeHorizonObst *
+@@ -541,5 +541,5 @@ void Agent::computeNewVelocity(float timeStep) {
+   /* Create agent ORCA lines. */
+   for (std::size_t i = 0U; i < agentNeighbors_.size(); ++i) {
+-    const Agent *const other = agentNeighbors_[i].second;
++    const Agent2D *const other = agentNeighbors_[i].second;
+
+     const Vector2 relativePosition = other->position_ - position_;
+@@ -593,5 +593,5 @@ void Agent::computeNewVelocity(float timeStep) {
+     } else {
+       /* Collision. Project on cut-off circle of time timeStep. */
+-      const float invTimeStep = 1.0F / timeStep;
++      const float invTimeStep = 1.0F / sim->timeStep_;
+
+       /* Vector from cutoff center to relative velocity. */
+@@ -617,5 +617,12 @@ void Agent::computeNewVelocity(float timeStep) {
+ }
+
+-void Agent::insertAgentNeighbor(const Agent *agent, float &rangeSq) {
++void Agent2D::insertAgentNeighbor(const Agent2D *agent, float &rangeSq) {
++  if ((avoidance_mask_ & agent->avoidance_layers_) == 0U ||
++      avoidance_priority_ > agent->avoidance_priority_ ||
++      elevation_ > agent->elevation_ + agent->height_ ||
++      elevation_ + height_ < agent->elevation_) {
++    return;
++  }
++
+   if (this != agent) {
+     const float distSq = absSq(position_ - agent->position_);
+@@ -642,6 +649,11 @@ void Agent::insertAgentNeighbor(const Agent *agent, float &rangeSq) {
+ }
+
+-void Agent::insertObstacleNeighbor(const Obstacle *obstacle, float rangeSq) {
+-  const Obstacle *const nextObstacle = obstacle->next_;
++void Agent2D::insertObstacleNeighbor(const Obstacle2D *obstacle, float rangeSq) {
++  const Obstacle2D *const nextObstacle = obstacle->nextObstacle_;
++  if ((avoidance_mask_ & nextObstacle->avoidance_layers_) == 0U ||
++      elevation_ > obstacle->elevation_ + obstacle->height_ ||
++      elevation_ + height_ < obstacle->elevation_) {
++    return;
++  }
+
+   float distSq = 0.0F;
+@@ -673,7 +685,7 @@ void Agent::insertObstacleNeighbor(const Obstacle *obstacle, float rangeSq) {
+ }
+
+-void Agent::update(float timeStep) {
++void Agent2D::update(RVOSimulator2D *sim) {
+   velocity_ = newVelocity_;
+-  position_ += velocity_ * timeStep;
++  position_ += velocity_ * sim->timeStep_;
+ }
+-} /* namespace RVO */
++} /* namespace RVO2D */
+diff --git a/thirdparty/rvo2/rvo2_2d/Agent2d.h b/thirdparty/rvo2/rvo2_2d/Agent2d.h
+index 987afdf..e2c6069 100644
+--- a/thirdparty/rvo2/rvo2_2d/Agent2d.h
++++ b/thirdparty/rvo2/rvo2_2d/Agent2d.h
+@@ -32,50 +32,54 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO_AGENT_H_
+ #define RVO_AGENT_H_
+
+ /**
+- * @file  Agent.h
+- * @brief Declares the Agent class.
++ * @file  Agent2d.h
++ * @brief Declares the Agent2D class.
+  */
+
+ #include <cstddef>
++#include <cstdint>
+ #include <utility>
+ #include <vector>
+
+-#include "Line.h"
+-#include "Vector2.h"
++#include "RVOSimulator2d.h"
++
++#include "Line2d.h"
++#include "Definitions.h"
+
+-namespace RVO {
+-class KdTree;
+-class Obstacle;
++namespace RVO2D {
++class KdTree2D;
++class Obstacle2D;
+
+ /**
+  * @brief Defines an agent in the simulation.
+  */
+-class Agent {
+- private:
++class Agent2D {
++ public:
+   /**
+    * @brief Constructs an agent instance.
+    */
+-  Agent();
++  Agent2D();
+
+   /**
+    * @brief Destroys this agent instance.
+    */
+-  ~Agent();
++  ~Agent2D();
+
+   /**
+    * @brief     Computes the neighbors of this agent.
+-   * @param[in] kdTree A pointer to the k-D trees for agents and static
+-   *                   obstacles in the simulation.
++   * @param[in] sim The active navigation simulator.
+    */
+-  void computeNeighbors(const KdTree *kdTree);
++  void computeNeighbors(RVOSimulator2D *sim);
+
+   /**
+    * @brief     Computes the new velocity of this agent.
+-   * @param[in] timeStep The time step of the simulation.
++   * @param[in] sim The active navigation simulator.
+    */
+-  void computeNewVelocity(float timeStep);
++  void computeNewVelocity(RVOSimulator2D *sim);
+
+   /**
+@@ -85,5 +89,5 @@ class Agent {
+    * @param[in, out] rangeSq The squared range around this agent.
+    */
+-  void insertAgentNeighbor(const Agent *agent,
++  void insertAgentNeighbor(const Agent2D *agent,
+                            float &rangeSq); /* NOLINT(runtime/references) */
+
+@@ -94,21 +98,15 @@ class Agent {
+    * @param[in, out] rangeSq  The squared range around this agent.
+    */
+-  void insertObstacleNeighbor(const Obstacle *obstacle, float rangeSq);
++  void insertObstacleNeighbor(const Obstacle2D *obstacle, float rangeSq);
+
+   /**
+    * @brief     Updates the two-dimensional position and two-dimensional
+    *            velocity of this agent.
+-   * @param[in] timeStep The time step of the simulation.
++   * @param[in] sim The active navigation simulator.
+    */
+-  void update(float timeStep);
+-
+-  /* Not implemented. */
+-  Agent(const Agent &other);
+-
+-  /* Not implemented. */
+-  Agent &operator=(const Agent &other);
++  void update(RVOSimulator2D *sim);
+
+-  std::vector<std::pair<float, const Agent *> > agentNeighbors_;
+-  std::vector<std::pair<float, const Obstacle *> > obstacleNeighbors_;
++  std::vector<std::pair<float, const Agent2D *> > agentNeighbors_;
++  std::vector<std::pair<float, const Obstacle2D *> > obstacleNeighbors_;
+   std::vector<Line> orcaLines_;
+   Vector2 newVelocity_;
+@@ -116,4 +114,9 @@ class Agent {
+   Vector2 prefVelocity_;
+   Vector2 velocity_;
++  float elevation_ = 0.0F;
++  float height_ = 0.0F;
++  std::uint32_t avoidance_layers_ = 1U;
++  std::uint32_t avoidance_mask_ = 1U;
++  float avoidance_priority_ = 1.0F;
+   std::size_t id_;
+   std::size_t maxNeighbors_;
+@@ -124,8 +127,14 @@ class Agent {
+   float timeHorizonObst_;
+
+-  friend class KdTree;
+-  friend class RVOSimulator;
++  friend class KdTree2D;
++  friend class RVOSimulator2D;
+ };
+-} /* namespace RVO */
++bool linearProgram1(const std::vector<Line> &lines, std::size_t lineNo, float radius,
++                    const Vector2 &optVelocity, bool directionOpt, Vector2 &result);
++std::size_t linearProgram2(const std::vector<Line> &lines, float radius,
++                           const Vector2 &optVelocity, bool directionOpt, Vector2 &result);
++void linearProgram3(const std::vector<Line> &lines, std::size_t numObstLines,
++                    std::size_t beginLine, float radius, Vector2 &result);
++} /* namespace RVO2D */
+
+ #endif /* RVO_AGENT_H_ */
+diff --git a/thirdparty/rvo2/rvo2_2d/Definitions.h b/thirdparty/rvo2/rvo2_2d/Definitions.h
+new file mode 100644
+index 0000000..232d3c1
+--- /dev/null
++++ b/thirdparty/rvo2/rvo2_2d/Definitions.h
+@@ -0,0 +1,96 @@
++/*
++ * Definitions.h
++ * RVO2 Library
++ *
++ * Copyright 2008 University of North Carolina at Chapel Hill
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ *
++ * Please send all bug reports to <geom@cs.unc.edu>.
++ *
++ * The authors may be contacted via:
++ *
++ * Jur van den Berg, Stephen J. Guy, Jamie Snape, Ming C. Lin, Dinesh Manocha
++ * Dept. of Computer Science
++ * 201 S. Columbia St.
++ * Frederick P. Brooks, Jr. Computer Science Bldg.
++ * Chapel Hill, N.C. 27599-3175
++ * United States of America
++ *
++ * <http://gamma.cs.unc.edu/RVO2/>
++ */
++
++#ifndef RVO2D_DEFINITIONS_H_
++#define RVO2D_DEFINITIONS_H_
++
++/**
++ * \file       Definitions.h
++ * \brief      Contains functions and constants used in multiple classes.
++ */
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <limits>
++#include <vector>
++
++#include "Vector2.h"
++
++/**
++ * \brief       A sufficiently small positive number.
++ */
++using RVO2D::RVO_EPSILON;
++
++namespace RVO2D {
++	class Agent2D;
++	class Obstacle2D;
++	class RVOSimulator2D;
++
++	/**
++	 * \brief      Computes the squared distance from a line segment with the
++	 *             specified endpoints to a specified point.
++	 * \param      a               The first endpoint of the line segment.
++	 * \param      b               The second endpoint of the line segment.
++	 * \param      c               The point to which the squared distance is to
++	 *                             be calculated.
++	 * \return     The squared distance from the line segment to the point.
++	 */
++	inline float distSqPointLineSegment(const Vector2 &a, const Vector2 &b,
++										const Vector2 &c)
++	{
++		const float r = ((c - a) * (b - a)) / absSq(b - a);
++
++		if (r < 0.0f) {
++			return absSq(c - a);
++		}
++		else if (r > 1.0f) {
++			return absSq(c - b);
++		}
++		else {
++			return absSq(c - (a + r * (b - a)));
++		}
++	}
++
++	/**
++	 * \brief      Computes the square of a float.
++	 * \param      a               The float to be squared.
++	 * \return     The square of the float.
++	 */
++	inline float sqr(float a)
++	{
++		return a * a;
++	}
++}
++
++#endif /* RVO2D_DEFINITIONS_H_ */
+diff --git a/thirdparty/rvo2/rvo2_2d/KdTree2d.cpp b/thirdparty/rvo2/rvo2_2d/KdTree2d.cpp
+index 6bdbbfa..24263aa 100644
+--- a/thirdparty/rvo2/rvo2_2d/KdTree2d.cpp
++++ b/thirdparty/rvo2/rvo2_2d/KdTree2d.cpp
+@@ -32,23 +32,25 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ /**
+- * @file  KdTree.cc
+- * @brief Defines the KdTree class.
++ * @file  KdTree2d.cpp
++ * @brief Defines the KdTree2D class.
+  */
+
+-#include "KdTree.h"
++#include "KdTree2d.h"
+
+ #include <algorithm>
+ #include <utility>
+
+-#include "Agent.h"
+-#include "Obstacle.h"
+-#include "RVOSimulator.h"
++#include "Agent2d.h"
++#include "Obstacle2d.h"
++#include "RVOSimulator2d.h"
+ #include "Vector2.h"
+
+-namespace RVO {
++namespace RVO2D {
+ namespace {
+ /**
+- * @relates KdTree
++ * @relates KdTree2D
+  * @brief   The maximum k-D tree node leaf size.
+  */
+@@ -56,56 +58,5 @@ const std::size_t RVO_MAX_LEAF_SIZE = 10U;
+ } /* namespace */
+
+-/**
+- * @brief Defines an agent k-D tree node.
+- */
+-class KdTree::AgentTreeNode {
+- public:
+-  /**
+-   * @brief Constructs an agent k-D tree node instance.
+-   */
+-  AgentTreeNode();
+-
+-  /**
+-   * @brief The beginning node number.
+-   */
+-  std::size_t begin;
+-
+-  /**
+-   * @brief The ending node number.
+-   */
+-  std::size_t end;
+-
+-  /**
+-   * @brief The left node number.
+-   */
+-  std::size_t left;
+-
+-  /**
+-   * @brief The right node number.
+-   */
+-  std::size_t right;
+-
+-  /**
+-   * @brief The maximum x-coordinate.
+-   */
+-  float maxX;
+-
+-  /**
+-   * @brief The maximum y-coordinate.
+-   */
+-  float maxY;
+-
+-  /**
+-   * @brief The minimum x-coordinate.
+-   */
+-  float minX;
+-
+-  /**
+-   * @brief The minimum y-coordinate.
+-   */
+-  float minY;
+-};
+-
+-KdTree::AgentTreeNode::AgentTreeNode()
++KdTree2D::AgentTreeNode::AgentTreeNode()
+     : begin(0U),
+       end(0U),
+@@ -117,67 +68,24 @@ KdTree::AgentTreeNode::AgentTreeNode()
+       minY(0.0F) {}
+
+-/**
+- * @brief Defines an obstacle k-D tree node.
+- */
+-class KdTree::ObstacleTreeNode {
+- public:
+-  /**
+-   * @brief Constructs an obstacle k-D tree node instance.
+-   */
+-  ObstacleTreeNode();
+-
+-  /**
+-   * @brief Destroys this obstacle k-D tree node instance.
+-   */
+-  ~ObstacleTreeNode();
+-
+-  /**
+-   * @brief The obstacle number.
+-   */
+-  const Obstacle *obstacle;
+-
+-  /**
+-   * @brief The left obstacle tree node.
+-   */
+-  ObstacleTreeNode *left;
+-
+-  /**
+-   * @brief The right obstacle tree node.
+-   */
+-  ObstacleTreeNode *right;
+-
+- private:
+-  /* Not implemented. */
+-  ObstacleTreeNode(const ObstacleTreeNode &other);
+-
+-  /* Not implemented. */
+-  ObstacleTreeNode &operator=(const ObstacleTreeNode &other);
+-};
+-
+-KdTree::ObstacleTreeNode::ObstacleTreeNode()
++KdTree2D::ObstacleTreeNode::ObstacleTreeNode()
+     : obstacle(NULL), left(NULL), right(NULL) {}
+
+-KdTree::ObstacleTreeNode::~ObstacleTreeNode() {}
++KdTree2D::ObstacleTreeNode::~ObstacleTreeNode() {}
+
+-KdTree::KdTree(RVOSimulator *simulator)
+-    : obstacleTree_(NULL), simulator_(simulator) {}
++KdTree2D::KdTree2D(RVOSimulator2D *simulator)
++    : obstacleTree_(NULL), sim_(simulator) {}
+
+-KdTree::~KdTree() { deleteObstacleTree(obstacleTree_); }
+-
+-void KdTree::buildAgentTree() {
+-  if (agents_.size() < simulator_->agents_.size()) {
+-    agents_.insert(agents_.end(),
+-                   simulator_->agents_.begin() +
+-                       static_cast<std::ptrdiff_t>(agents_.size()),
+-                   simulator_->agents_.end());
+-    agentTree_.resize(2U * agents_.size() - 1U);
+-  }
++KdTree2D::~KdTree2D() { deleteObstacleTree(obstacleTree_); }
+
++void KdTree2D::buildAgentTree(std::vector<Agent2D *> agents) {
++  // Navigation owns the agents and may replace the list without changing its size.
++  agents_.swap(agents);
+   if (!agents_.empty()) {
++    agentTree_.resize(2U * agents_.size() - 1U);
+     buildAgentTreeRecursive(0U, agents_.size(), 0U);
+   }
+ }
+
+-void KdTree::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
++void KdTree2D::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
+                                      std::size_t node) {
+   agentTree_[node].begin = begin;
+@@ -240,13 +148,12 @@ void KdTree::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
+ }
+
+-void KdTree::buildObstacleTree() {
++void KdTree2D::buildObstacleTree(std::vector<Obstacle2D *> obstacles) {
+   deleteObstacleTree(obstacleTree_);
+
+-  const std::vector<Obstacle *> obstacles(simulator_->obstacles_);
+   obstacleTree_ = buildObstacleTreeRecursive(obstacles);
+ }
+
+-KdTree::ObstacleTreeNode *KdTree::buildObstacleTreeRecursive(
+-    const std::vector<Obstacle *> &obstacles) {
++KdTree2D::ObstacleTreeNode *KdTree2D::buildObstacleTreeRecursive(
++    const std::vector<Obstacle2D *> &obstacles) {
+   if (!obstacles.empty()) {
+     ObstacleTreeNode *const node = new ObstacleTreeNode();
+@@ -260,12 +167,12 @@ KdTree::ObstacleTreeNode *KdTree::buildObstacleTreeRecursive(
+       std::size_t rightSize = 0U;
+
+-      const Obstacle *const obstacleI1 = obstacles[i];
+-      const Obstacle *const obstacleI2 = obstacleI1->next_;
++      const Obstacle2D *const obstacleI1 = obstacles[i];
++      const Obstacle2D *const obstacleI2 = obstacleI1->nextObstacle_;
+
+       /* Compute optimal split node. */
+       for (std::size_t j = 0U; j < obstacles.size(); ++j) {
+         if (i != j) {
+-          const Obstacle *const obstacleJ1 = obstacles[j];
+-          const Obstacle *const obstacleJ2 = obstacleJ1->next_;
++          const Obstacle2D *const obstacleJ1 = obstacles[j];
++          const Obstacle2D *const obstacleJ2 = obstacleJ1->nextObstacle_;
+
+           const float j1LeftOfI = leftOf(obstacleI1->point_, obstacleI2->point_,
+@@ -303,6 +210,6 @@ KdTree::ObstacleTreeNode *KdTree::buildObstacleTreeRecursive(
+
+     /* Build split node. */
+-    std::vector<Obstacle *> leftObstacles(minLeft);
+-    std::vector<Obstacle *> rightObstacles(minRight);
++    std::vector<Obstacle2D *> leftObstacles(minLeft);
++    std::vector<Obstacle2D *> rightObstacles(minRight);
+
+     std::size_t leftCounter = 0U;
+@@ -310,11 +217,11 @@ KdTree::ObstacleTreeNode *KdTree::buildObstacleTreeRecursive(
+     const std::size_t i = optimalSplit;
+
+-    const Obstacle *const obstacleI1 = obstacles[i];
+-    const Obstacle *const obstacleI2 = obstacleI1->next_;
++    const Obstacle2D *const obstacleI1 = obstacles[i];
++    const Obstacle2D *const obstacleI2 = obstacleI1->nextObstacle_;
+
+     for (std::size_t j = 0U; j < obstacles.size(); ++j) {
+       if (i != j) {
+-        Obstacle *const obstacleJ1 = obstacles[j];
+-        Obstacle *const obstacleJ2 = obstacleJ1->next_;
++        Obstacle2D *const obstacleJ1 = obstacles[j];
++        Obstacle2D *const obstacleJ2 = obstacleJ1->nextObstacle_;
+
+         const float j1LeftOfI =
+@@ -338,15 +245,18 @@ KdTree::ObstacleTreeNode *KdTree::buildObstacleTreeRecursive(
+               t * (obstacleJ2->point_ - obstacleJ1->point_);
+
+-          Obstacle *const newObstacle = new Obstacle();
+-          newObstacle->direction_ = obstacleJ1->direction_;
++          Obstacle2D *const newObstacle = new Obstacle2D();
++          newObstacle->unitDir_ = obstacleJ1->unitDir_;
+           newObstacle->point_ = splitPoint;
+-          newObstacle->next_ = obstacleJ2;
+-          newObstacle->previous_ = obstacleJ1;
+-          newObstacle->id_ = simulator_->obstacles_.size();
++          newObstacle->nextObstacle_ = obstacleJ2;
++          newObstacle->prevObstacle_ = obstacleJ1;
++          newObstacle->id_ = sim_->obstacles_.size();
+           newObstacle->isConvex_ = true;
+-          simulator_->obstacles_.push_back(newObstacle);
++          newObstacle->height_ = obstacleJ1->height_;
++          newObstacle->elevation_ = obstacleJ1->elevation_;
++          newObstacle->avoidance_layers_ = obstacleJ2->avoidance_layers_;
++          sim_->obstacles_.push_back(newObstacle);
+
+-          obstacleJ1->next_ = newObstacle;
+-          obstacleJ2->previous_ = newObstacle;
++          obstacleJ1->nextObstacle_ = newObstacle;
++          obstacleJ2->prevObstacle_ = newObstacle;
+
+           if (j1LeftOfI > 0.0F) {
+@@ -371,13 +281,15 @@ KdTree::ObstacleTreeNode *KdTree::buildObstacleTreeRecursive(
+ }
+
+-void KdTree::computeAgentNeighbors(Agent *agent, float &rangeSq) const {
+-  queryAgentTreeRecursive(agent, rangeSq, 0U);
++void KdTree2D::computeAgentNeighbors(Agent2D *agent, float &rangeSq) const {
++  if (!agents_.empty()) {
++    queryAgentTreeRecursive(agent, rangeSq, 0U);
++  }
+ }
+
+-void KdTree::computeObstacleNeighbors(Agent *agent, float rangeSq) const {
++void KdTree2D::computeObstacleNeighbors(Agent2D *agent, float rangeSq) const {
+   queryObstacleTreeRecursive(agent, rangeSq, obstacleTree_);
+ }
+
+-void KdTree::deleteObstacleTree(ObstacleTreeNode *node) {
++void KdTree2D::deleteObstacleTree(ObstacleTreeNode *node) {
+   if (node != NULL) {
+     deleteObstacleTree(node->left);
+@@ -387,5 +299,5 @@ void KdTree::deleteObstacleTree(ObstacleTreeNode *node) {
+ }
+
+-void KdTree::queryAgentTreeRecursive(Agent *agent, float &rangeSq,
++void KdTree2D::queryAgentTreeRecursive(Agent2D *agent, float &rangeSq,
+                                      std::size_t node) const {
+   if (agentTree_[node].end - agentTree_[node].begin <= RVO_MAX_LEAF_SIZE) {
+@@ -439,9 +351,9 @@ void KdTree::queryAgentTreeRecursive(Agent *agent, float &rangeSq,
+ }
+
+-void KdTree::queryObstacleTreeRecursive(Agent *agent, float rangeSq,
++void KdTree2D::queryObstacleTreeRecursive(Agent2D *agent, float rangeSq,
+                                         const ObstacleTreeNode *node) {
+   if (node != NULL) {
+-    const Obstacle *const obstacle1 = node->obstacle;
+-    const Obstacle *const obstacle2 = obstacle1->next_;
++    const Obstacle2D *const obstacle1 = node->obstacle;
++    const Obstacle2D *const obstacle2 = obstacle1->nextObstacle_;
+
+     const float agentLeftOfLine =
+@@ -468,15 +380,15 @@ void KdTree::queryObstacleTreeRecursive(Agent *agent, float rangeSq,
+ }
+
+-bool KdTree::queryVisibility(const Vector2 &vector1, const Vector2 &vector2,
++bool KdTree2D::queryVisibility(const Vector2 &vector1, const Vector2 &vector2,
+                              float radius) const {
+   return queryVisibilityRecursive(vector1, vector2, radius, obstacleTree_);
+ }
+
+-bool KdTree::queryVisibilityRecursive(const Vector2 &vector1,
++bool KdTree2D::queryVisibilityRecursive(const Vector2 &vector1,
+                                       const Vector2 &vector2, float radius,
+                                       const ObstacleTreeNode *node) {
+   if (node != NULL) {
+-    const Obstacle *const obstacle1 = node->obstacle;
+-    const Obstacle *const obstacle2 = obstacle1->next_;
++    const Obstacle2D *const obstacle1 = node->obstacle;
++    const Obstacle2D *const obstacle2 = obstacle1->nextObstacle_;
+
+     const float q1LeftOfI =
+@@ -520,3 +432,3 @@ bool KdTree::queryVisibilityRecursive(const Vector2 &vector1,
+   return true;
+ }
+-} /* namespace RVO */
++} /* namespace RVO2D */
+diff --git a/thirdparty/rvo2/rvo2_2d/KdTree2d.h b/thirdparty/rvo2/rvo2_2d/KdTree2d.h
+index a62e8f1..e116fb9 100644
+--- a/thirdparty/rvo2/rvo2_2d/KdTree2d.h
++++ b/thirdparty/rvo2/rvo2_2d/KdTree2d.h
+@@ -32,10 +32,12 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO_KD_TREE_H_
+ #define RVO_KD_TREE_H_
+
+ /**
+- * @file  KdTree.h
+- * @brief Declares the KdTree class.
++ * @file  KdTree2d.h
++ * @brief Declares the KdTree2D class.
+  */
+
+@@ -43,8 +45,10 @@
+ #include <vector>
+
+-namespace RVO {
+-class Agent;
+-class Obstacle;
+-class RVOSimulator;
++#include "Definitions.h"
++
++namespace RVO2D {
++class Agent2D;
++class Obstacle2D;
++class RVOSimulator2D;
+ class Vector2;
+
+@@ -52,8 +56,93 @@ class Vector2;
+  * @brief Defines k-D trees for agents and static obstacles in the simulation.
+  */
+-class KdTree {
+- private:
+-  class AgentTreeNode;
+-  class ObstacleTreeNode;
++class KdTree2D {
++ public:
++  /**
++   * @brief Defines an agent k-D tree node.
++   */
++  class AgentTreeNode {
++   public:
++    /**
++     * @brief Constructs an agent k-D tree node instance.
++     */
++    AgentTreeNode();
++
++    /**
++     * @brief The beginning node number.
++     */
++    std::size_t begin;
++
++    /**
++     * @brief The ending node number.
++     */
++    std::size_t end;
++
++    /**
++     * @brief The left node number.
++     */
++    std::size_t left;
++
++    /**
++     * @brief The right node number.
++     */
++    std::size_t right;
++
++    /**
++     * @brief The maximum x-coordinate.
++     */
++    float maxX;
++
++    /**
++     * @brief The maximum y-coordinate.
++     */
++    float maxY;
++
++    /**
++     * @brief The minimum x-coordinate.
++     */
++    float minX;
++
++    /**
++     * @brief The minimum y-coordinate.
++     */
++    float minY;
++  };
++  /**
++   * @brief Defines an obstacle k-D tree node.
++   */
++  class ObstacleTreeNode {
++   public:
++    /**
++     * @brief Constructs an obstacle k-D tree node instance.
++     */
++    ObstacleTreeNode();
++
++    /**
++     * @brief Destroys this obstacle k-D tree node instance.
++     */
++    ~ObstacleTreeNode();
++
++    /**
++     * @brief The obstacle number.
++     */
++    const Obstacle2D *obstacle;
++
++    /**
++     * @brief The left obstacle tree node.
++     */
++    ObstacleTreeNode *left;
++
++    /**
++     * @brief The right obstacle tree node.
++     */
++    ObstacleTreeNode *right;
++
++   public:
++    /* Not implemented. */
++    ObstacleTreeNode(const ObstacleTreeNode &other);
++
++    /* Not implemented. */
++    ObstacleTreeNode &operator=(const ObstacleTreeNode &other);
++  };
+
+   /**
+@@ -61,15 +150,15 @@ class KdTree {
+    * @param[in] simulator The simulator instance.
+    */
+-  explicit KdTree(RVOSimulator *simulator);
++  explicit KdTree2D(RVOSimulator2D *simulator);
+
+   /**
+    * @brief Destroys this k-D tree instance.
+    */
+-  ~KdTree();
++  ~KdTree2D();
+
+   /**
+    * @brief Builds an agent k-D tree.
+    */
+-  void buildAgentTree();
++  void buildAgentTree(std::vector<Agent2D *> agents);
+
+   /**
+@@ -85,5 +174,5 @@ class KdTree {
+    * @brief Builds an obstacle k-D tree.
+    */
+-  void buildObstacleTree();
++  void buildObstacleTree(std::vector<Obstacle2D *> obstacles);
+
+   /**
+@@ -93,5 +182,5 @@ class KdTree {
+    */
+   ObstacleTreeNode *buildObstacleTreeRecursive(
+-      const std::vector<Obstacle *> &obstacles);
++      const std::vector<Obstacle2D *> &obstacles);
+
+   /**
+@@ -102,5 +191,5 @@ class KdTree {
+    */
+   void computeAgentNeighbors(
+-      Agent *agent, float &rangeSq) const; /* NOLINT(runtime/references) */
++      Agent2D *agent, float &rangeSq) const; /* NOLINT(runtime/references) */
+
+   /**
+@@ -110,5 +199,5 @@ class KdTree {
+    * @param[in] rangeSq The squared range around the agent.
+    */
+-  void computeObstacleNeighbors(Agent *agent, float rangeSq) const;
++  void computeObstacleNeighbors(Agent2D *agent, float rangeSq) const;
+
+   /**
+@@ -126,5 +215,5 @@ class KdTree {
+    * @param[in]     node    The current agent k-D tree node.
+    */
+-  void queryAgentTreeRecursive(Agent *agent,
++  void queryAgentTreeRecursive(Agent2D *agent,
+                                float &rangeSq, /* NOLINT(runtime/references) */
+                                std::size_t node) const;
+@@ -138,5 +227,5 @@ class KdTree {
+    * @param[in]     node    The current obstacle k-D tree node.
+    */
+-  static void queryObstacleTreeRecursive(Agent *agent, float rangeSq,
++  static void queryObstacleTreeRecursive(Agent2D *agent, float rangeSq,
+                                          const ObstacleTreeNode *node);
+
+@@ -171,19 +260,22 @@ class KdTree {
+                                        const ObstacleTreeNode *node);
+
++ private:
+   /* Not implemented. */
+-  KdTree(const KdTree &other);
++  KdTree2D(const KdTree2D &other);
+
+   /* Not implemented. */
+-  KdTree &operator=(const KdTree &other);
++  KdTree2D &operator=(const KdTree2D &other);
++
++ public:
+
+-  std::vector<Agent *> agents_;
++  std::vector<Agent2D *> agents_;
+   std::vector<AgentTreeNode> agentTree_;
+   ObstacleTreeNode *obstacleTree_;
+-  RVOSimulator *simulator_;
++  RVOSimulator2D *sim_;
+
+-  friend class Agent;
+-  friend class RVOSimulator;
++  friend class Agent2D;
++  friend class RVOSimulator2D;
+ };
+-} /* namespace RVO */
++} /* namespace RVO2D */
+
+ #endif /* RVO_KD_TREE_H_ */
+diff --git a/thirdparty/rvo2/rvo2_2d/Line2d.cpp b/thirdparty/rvo2/rvo2_2d/Line2d.cpp
+index 4ec209a..46089d9 100644
+--- a/thirdparty/rvo2/rvo2_2d/Line2d.cpp
++++ b/thirdparty/rvo2/rvo2_2d/Line2d.cpp
+@@ -32,12 +32,14 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ /**
+- * @file  Line.cc
++ * @file  Line2d.cpp
+  * @brief Defines the Line class.
+  */
+
+-#include "Line.h"
++#include "Line2d.h"
+
+-namespace RVO {
++namespace RVO2D {
+ Line::Line() {}
+-} /* namespace RVO */
++} /* namespace RVO2D */
+diff --git a/thirdparty/rvo2/rvo2_2d/Line2d.h b/thirdparty/rvo2/rvo2_2d/Line2d.h
+index a8d50b7..b09a505 100644
+--- a/thirdparty/rvo2/rvo2_2d/Line2d.h
++++ b/thirdparty/rvo2/rvo2_2d/Line2d.h
+@@ -32,20 +32,21 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO_LINE_H_
+ #define RVO_LINE_H_
+
+ /**
+- * @file  Line.h
++ * @file  Line2d.h
+  * @brief Declares the Line class.
+  */
+
+-#include "Export.h"
+ #include "Vector2.h"
+
+-namespace RVO {
++namespace RVO2D {
+ /**
+  * @brief Defines a directed line.
+  */
+-class RVO_EXPORT Line {
++class Line {
+  public:
+   /**
+@@ -64,5 +65,5 @@ class RVO_EXPORT Line {
+   Vector2 point;
+ };
+-} /* namespace RVO */
++} /* namespace RVO2D */
+
+ #endif /* RVO_LINE_H_ */
+diff --git a/thirdparty/rvo2/rvo2_2d/Obstacle2d.cpp b/thirdparty/rvo2/rvo2_2d/Obstacle2d.cpp
+index f7f54d4..366cc27 100644
+--- a/thirdparty/rvo2/rvo2_2d/Obstacle2d.cpp
++++ b/thirdparty/rvo2/rvo2_2d/Obstacle2d.cpp
+@@ -32,15 +32,17 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ /**
+- * @file  Obstacle.cc
+- * @brief Defines the Obstacle class.
++ * @file  Obstacle2d.cpp
++ * @brief Defines the Obstacle2D class.
+  */
+
+-#include "Obstacle.h"
++#include "Obstacle2d.h"
+
+-namespace RVO {
+-Obstacle::Obstacle()
+-    : next_(NULL), previous_(NULL), id_(0U), isConvex_(false) {}
++namespace RVO2D {
++Obstacle2D::Obstacle2D()
++    : nextObstacle_(NULL), prevObstacle_(NULL), id_(0U), isConvex_(false) {}
+
+-Obstacle::~Obstacle() {}
+-} /* namespace RVO */
++Obstacle2D::~Obstacle2D() {}
++} /* namespace RVO2D */
+diff --git a/thirdparty/rvo2/rvo2_2d/Obstacle2d.h b/thirdparty/rvo2/rvo2_2d/Obstacle2d.h
+index e2008a7..f74f54f 100644
+--- a/thirdparty/rvo2/rvo2_2d/Obstacle2d.h
++++ b/thirdparty/rvo2/rvo2_2d/Obstacle2d.h
+@@ -32,50 +32,50 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO_OBSTACLE_H_
+ #define RVO_OBSTACLE_H_
+
+ /**
+- * @file  Obstacle.h
+- * @brief Declares the Obstacle class.
++ * @file  Obstacle2d.h
++ * @brief Declares the Obstacle2D class.
+  */
+
+ #include <cstddef>
++#include <cstdint>
+
+-#include "Vector2.h"
++#include "Definitions.h"
+
+-namespace RVO {
++namespace RVO2D {
+ /**
+  * @brief Defines static obstacles in the simulation.
+  */
+-class Obstacle {
+- private:
++class Obstacle2D {
++ public:
+   /**
+    * @brief Constructs a static obstacle instance.
+    */
+-  Obstacle();
++  Obstacle2D();
+
+   /**
+    * @brief Destroys this static obstacle instance.
+    */
+-  ~Obstacle();
+-
+-  /* Not implemented. */
+-  Obstacle(const Obstacle &other);
+-
+-  /* Not implemented. */
+-  Obstacle &operator=(const Obstacle &other);
++  ~Obstacle2D();
+
+-  Vector2 direction_;
++  Vector2 unitDir_;
+   Vector2 point_;
+-  Obstacle *next_;
+-  Obstacle *previous_;
++  Obstacle2D *nextObstacle_;
++  Obstacle2D *prevObstacle_;
++  float elevation_ = 0.0F;
++  float height_ = 1.0F;
++  std::uint32_t avoidance_layers_ = 1U;
+   std::size_t id_;
+   bool isConvex_;
+
+-  friend class Agent;
+-  friend class KdTree;
+-  friend class RVOSimulator;
++  friend class Agent2D;
++  friend class KdTree2D;
++  friend class RVOSimulator2D;
+ };
+-} /* namespace RVO */
++} /* namespace RVO2D */
+
+ #endif /* RVO_OBSTACLE_H_ */
+diff --git a/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.cpp b/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.cpp
+index 1a57bc9..c49a3c2 100644
+--- a/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.cpp
++++ b/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.cpp
+@@ -32,38 +32,35 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ /**
+- * @file  RVOSimulator.cc
+- * @brief Defines the RVOSimulator class.
++ * @file  RVOSimulator2d.cpp
++ * @brief Defines the RVOSimulator2D class.
+  */
+
+-#include "RVOSimulator.h"
++#include "RVOSimulator2d.h"
+
+ #include <limits>
+ #include <utility>
+
+-#include "Agent.h"
+-#include "KdTree.h"
+-#include "Line.h"
+-#include "Obstacle.h"
++#include "Agent2d.h"
++#include "KdTree2d.h"
++#include "Line2d.h"
++#include "Obstacle2d.h"
+ #include "Vector2.h"
+
+-#ifdef _OPENMP
+-#include <omp.h>
+-#endif /* _OPENMP */
+-
+-namespace RVO {
+-const std::size_t RVO_ERROR = std::numeric_limits<std::size_t>::max();
++namespace RVO2D {
+
+-RVOSimulator::RVOSimulator()
++RVOSimulator2D::RVOSimulator2D()
+     : defaultAgent_(NULL),
+-      kdTree_(new KdTree(this)),
++      kdTree_(new KdTree2D(this)),
+       globalTime_(0.0F),
+       timeStep_(0.0F) {}
+
+-RVOSimulator::RVOSimulator(float timeStep, float neighborDist,
++RVOSimulator2D::RVOSimulator2D(float timeStep, float neighborDist,
+                            std::size_t maxNeighbors, float timeHorizon,
+                            float timeHorizonObst, float radius, float maxSpeed)
+-    : defaultAgent_(new Agent()),
+-      kdTree_(new KdTree(this)),
++    : defaultAgent_(new Agent2D()),
++      kdTree_(new KdTree2D(this)),
+       globalTime_(0.0F),
+       timeStep_(timeStep) {
+@@ -76,10 +73,10 @@ RVOSimulator::RVOSimulator(float timeStep, float neighborDist,
+ }
+
+-RVOSimulator::RVOSimulator(float timeStep, float neighborDist,
++RVOSimulator2D::RVOSimulator2D(float timeStep, float neighborDist,
+                            std::size_t maxNeighbors, float timeHorizon,
+                            float timeHorizonObst, float radius, float maxSpeed,
+                            const Vector2 &velocity)
+-    : defaultAgent_(new Agent()),
+-      kdTree_(new KdTree(this)),
++    : defaultAgent_(new Agent2D()),
++      kdTree_(new KdTree2D(this)),
+       globalTime_(0.0F),
+       timeStep_(timeStep) {
+@@ -93,5 +90,5 @@ RVOSimulator::RVOSimulator(float timeStep, float neighborDist,
+ }
+
+-RVOSimulator::~RVOSimulator() {
++RVOSimulator2D::~RVOSimulator2D() {
+   delete defaultAgent_;
+   delete kdTree_;
+@@ -106,7 +103,7 @@ RVOSimulator::~RVOSimulator() {
+ }
+
+-std::size_t RVOSimulator::addAgent(const Vector2 &position) {
++std::size_t RVOSimulator2D::addAgent(const Vector2 &position) {
+   if (defaultAgent_ != NULL) {
+-    Agent *const agent = new Agent();
++    Agent2D *const agent = new Agent2D();
+     agent->position_ = position;
+     agent->velocity_ = defaultAgent_->velocity_;
+@@ -123,8 +120,8 @@ std::size_t RVOSimulator::addAgent(const Vector2 &position) {
+   }
+
+-  return RVO_ERROR;
++  return RVO2D_ERROR;
+ }
+
+-std::size_t RVOSimulator::addAgent(const Vector2 &position, float neighborDist,
++std::size_t RVOSimulator2D::addAgent(const Vector2 &position, float neighborDist,
+                                    std::size_t maxNeighbors, float timeHorizon,
+                                    float timeHorizonObst, float radius,
+@@ -134,9 +131,9 @@ std::size_t RVOSimulator::addAgent(const Vector2 &position, float neighborDist,
+ }
+
+-std::size_t RVOSimulator::addAgent(const Vector2 &position, float neighborDist,
++std::size_t RVOSimulator2D::addAgent(const Vector2 &position, float neighborDist,
+                                    std::size_t maxNeighbors, float timeHorizon,
+                                    float timeHorizonObst, float radius,
+                                    float maxSpeed, const Vector2 &velocity) {
+-  Agent *const agent = new Agent();
++  Agent2D *const agent = new Agent2D();
+   agent->position_ = position;
+   agent->velocity_ = velocity;
+@@ -153,23 +150,23 @@ std::size_t RVOSimulator::addAgent(const Vector2 &position, float neighborDist,
+ }
+
+-std::size_t RVOSimulator::addObstacle(const std::vector<Vector2> &vertices) {
++std::size_t RVOSimulator2D::addObstacle(const std::vector<Vector2> &vertices) {
+   if (vertices.size() > 1U) {
+     const std::size_t obstacleNo = obstacles_.size();
+
+     for (std::size_t i = 0U; i < vertices.size(); ++i) {
+-      Obstacle *const obstacle = new Obstacle();
++      Obstacle2D *const obstacle = new Obstacle2D();
+       obstacle->point_ = vertices[i];
+
+       if (i != 0U) {
+-        obstacle->previous_ = obstacles_.back();
+-        obstacle->previous_->next_ = obstacle;
++        obstacle->prevObstacle_ = obstacles_.back();
++        obstacle->prevObstacle_->nextObstacle_ = obstacle;
+       }
+
+       if (i == vertices.size() - 1U) {
+-        obstacle->next_ = obstacles_[obstacleNo];
+-        obstacle->next_->previous_ = obstacle;
++        obstacle->nextObstacle_ = obstacles_[obstacleNo];
++        obstacle->nextObstacle_->prevObstacle_ = obstacle;
+       }
+
+-      obstacle->direction_ = normalize(
++      obstacle->unitDir_ = normalize(
+           vertices[(i == vertices.size() - 1U ? 0U : i + 1U)] - vertices[i]);
+
+@@ -191,23 +188,17 @@ std::size_t RVOSimulator::addObstacle(const std::vector<Vector2> &vertices) {
+   }
+
+-  return RVO_ERROR;
++  return RVO2D_ERROR;
+ }
+
+-void RVOSimulator::doStep() {
+-  kdTree_->buildAgentTree();
++void RVOSimulator2D::doStep() {
++  kdTree_->buildAgentTree(agents_);
+
+-#ifdef _OPENMP
+-#pragma omp parallel for
+-#endif /* _OPENMP */
+   for (std::size_t i = 0U; i < agents_.size(); ++i) {
+-    agents_[i]->computeNeighbors(kdTree_);
+-    agents_[i]->computeNewVelocity(timeStep_);
++    agents_[i]->computeNeighbors(this);
++    agents_[i]->computeNewVelocity(this);
+   }
+
+-#ifdef _OPENMP
+-#pragma omp parallel for
+-#endif /* _OPENMP */
+   for (std::size_t i = 0U; i < agents_.size(); ++i) {
+-    agents_[i]->update(timeStep_);
++    agents_[i]->update(this);
+   }
+
+@@ -215,93 +206,93 @@ void RVOSimulator::doStep() {
+ }
+
+-std::size_t RVOSimulator::getAgentAgentNeighbor(std::size_t agentNo,
++std::size_t RVOSimulator2D::getAgentAgentNeighbor(std::size_t agentNo,
+                                                 std::size_t neighborNo) const {
+   return agents_[agentNo]->agentNeighbors_[neighborNo].second->id_;
+ }
+
+-std::size_t RVOSimulator::getAgentMaxNeighbors(std::size_t agentNo) const {
++std::size_t RVOSimulator2D::getAgentMaxNeighbors(std::size_t agentNo) const {
+   return agents_[agentNo]->maxNeighbors_;
+ }
+
+-float RVOSimulator::getAgentMaxSpeed(std::size_t agentNo) const {
++float RVOSimulator2D::getAgentMaxSpeed(std::size_t agentNo) const {
+   return agents_[agentNo]->maxSpeed_;
+ }
+
+-float RVOSimulator::getAgentNeighborDist(std::size_t agentNo) const {
++float RVOSimulator2D::getAgentNeighborDist(std::size_t agentNo) const {
+   return agents_[agentNo]->neighborDist_;
+ }
+
+-std::size_t RVOSimulator::getAgentNumAgentNeighbors(std::size_t agentNo) const {
++std::size_t RVOSimulator2D::getAgentNumAgentNeighbors(std::size_t agentNo) const {
+   return agents_[agentNo]->agentNeighbors_.size();
+ }
+
+-std::size_t RVOSimulator::getAgentNumObstacleNeighbors(
++std::size_t RVOSimulator2D::getAgentNumObstacleNeighbors(
+     std::size_t agentNo) const {
+   return agents_[agentNo]->obstacleNeighbors_.size();
+ }
+
+-std::size_t RVOSimulator::getAgentNumORCALines(std::size_t agentNo) const {
++std::size_t RVOSimulator2D::getAgentNumORCALines(std::size_t agentNo) const {
+   return agents_[agentNo]->orcaLines_.size();
+ }
+
+-std::size_t RVOSimulator::getAgentObstacleNeighbor(
++std::size_t RVOSimulator2D::getAgentObstacleNeighbor(
+     std::size_t agentNo, std::size_t neighborNo) const {
+   return agents_[agentNo]->obstacleNeighbors_[neighborNo].second->id_;
+ }
+
+-const Line &RVOSimulator::getAgentORCALine(std::size_t agentNo,
++const Line &RVOSimulator2D::getAgentORCALine(std::size_t agentNo,
+                                            std::size_t lineNo) const {
+   return agents_[agentNo]->orcaLines_[lineNo];
+ }
+
+-const Vector2 &RVOSimulator::getAgentPosition(std::size_t agentNo) const {
++const Vector2 &RVOSimulator2D::getAgentPosition(std::size_t agentNo) const {
+   return agents_[agentNo]->position_;
+ }
+
+-const Vector2 &RVOSimulator::getAgentPrefVelocity(std::size_t agentNo) const {
++const Vector2 &RVOSimulator2D::getAgentPrefVelocity(std::size_t agentNo) const {
+   return agents_[agentNo]->prefVelocity_;
+ }
+
+-float RVOSimulator::getAgentRadius(std::size_t agentNo) const {
++float RVOSimulator2D::getAgentRadius(std::size_t agentNo) const {
+   return agents_[agentNo]->radius_;
+ }
+
+-float RVOSimulator::getAgentTimeHorizon(std::size_t agentNo) const {
++float RVOSimulator2D::getAgentTimeHorizon(std::size_t agentNo) const {
+   return agents_[agentNo]->timeHorizon_;
+ }
+
+-float RVOSimulator::getAgentTimeHorizonObst(std::size_t agentNo) const {
++float RVOSimulator2D::getAgentTimeHorizonObst(std::size_t agentNo) const {
+   return agents_[agentNo]->timeHorizonObst_;
+ }
+
+-const Vector2 &RVOSimulator::getAgentVelocity(std::size_t agentNo) const {
++const Vector2 &RVOSimulator2D::getAgentVelocity(std::size_t agentNo) const {
+   return agents_[agentNo]->velocity_;
+ }
+
+-const Vector2 &RVOSimulator::getObstacleVertex(std::size_t vertexNo) const {
++const Vector2 &RVOSimulator2D::getObstacleVertex(std::size_t vertexNo) const {
+   return obstacles_[vertexNo]->point_;
+ }
+
+-std::size_t RVOSimulator::getNextObstacleVertexNo(std::size_t vertexNo) const {
+-  return obstacles_[vertexNo]->next_->id_;
++std::size_t RVOSimulator2D::getNextObstacleVertexNo(std::size_t vertexNo) const {
++  return obstacles_[vertexNo]->nextObstacle_->id_;
+ }
+
+-std::size_t RVOSimulator::getPrevObstacleVertexNo(std::size_t vertexNo) const {
+-  return obstacles_[vertexNo]->previous_->id_;
++std::size_t RVOSimulator2D::getPrevObstacleVertexNo(std::size_t vertexNo) const {
++  return obstacles_[vertexNo]->prevObstacle_->id_;
+ }
+
+-void RVOSimulator::processObstacles() { kdTree_->buildObstacleTree(); }
++void RVOSimulator2D::processObstacles() { kdTree_->buildObstacleTree(obstacles_); }
+
+-bool RVOSimulator::queryVisibility(const Vector2 &point1,
++bool RVOSimulator2D::queryVisibility(const Vector2 &point1,
+                                    const Vector2 &point2) const {
+   return kdTree_->queryVisibility(point1, point2, 0.0F);
+ }
+
+-bool RVOSimulator::queryVisibility(const Vector2 &point1, const Vector2 &point2,
++bool RVOSimulator2D::queryVisibility(const Vector2 &point1, const Vector2 &point2,
+                                    float radius) const {
+   return kdTree_->queryVisibility(point1, point2, radius);
+ }
+
+-void RVOSimulator::setAgentDefaults(float neighborDist,
++void RVOSimulator2D::setAgentDefaults(float neighborDist,
+                                     std::size_t maxNeighbors, float timeHorizon,
+                                     float timeHorizonObst, float radius,
+@@ -311,10 +302,10 @@ void RVOSimulator::setAgentDefaults(float neighborDist,
+ }
+
+-void RVOSimulator::setAgentDefaults(float neighborDist,
++void RVOSimulator2D::setAgentDefaults(float neighborDist,
+                                     std::size_t maxNeighbors, float timeHorizon,
+                                     float timeHorizonObst, float radius,
+                                     float maxSpeed, const Vector2 &velocity) {
+   if (defaultAgent_ == NULL) {
+-    defaultAgent_ = new Agent();
++    defaultAgent_ = new Agent2D();
+   }
+
+@@ -328,44 +319,44 @@ void RVOSimulator::setAgentDefaults(float neighborDist,
+ }
+
+-void RVOSimulator::setAgentMaxNeighbors(std::size_t agentNo,
++void RVOSimulator2D::setAgentMaxNeighbors(std::size_t agentNo,
+                                         std::size_t maxNeighbors) {
+   agents_[agentNo]->maxNeighbors_ = maxNeighbors;
+ }
+
+-void RVOSimulator::setAgentMaxSpeed(std::size_t agentNo, float maxSpeed) {
++void RVOSimulator2D::setAgentMaxSpeed(std::size_t agentNo, float maxSpeed) {
+   agents_[agentNo]->maxSpeed_ = maxSpeed;
+ }
+
+-void RVOSimulator::setAgentNeighborDist(std::size_t agentNo,
++void RVOSimulator2D::setAgentNeighborDist(std::size_t agentNo,
+                                         float neighborDist) {
+   agents_[agentNo]->neighborDist_ = neighborDist;
+ }
+
+-void RVOSimulator::setAgentPosition(std::size_t agentNo,
++void RVOSimulator2D::setAgentPosition(std::size_t agentNo,
+                                     const Vector2 &position) {
+   agents_[agentNo]->position_ = position;
+ }
+
+-void RVOSimulator::setAgentPrefVelocity(std::size_t agentNo,
++void RVOSimulator2D::setAgentPrefVelocity(std::size_t agentNo,
+                                         const Vector2 &prefVelocity) {
+   agents_[agentNo]->prefVelocity_ = prefVelocity;
+ }
+
+-void RVOSimulator::setAgentRadius(std::size_t agentNo, float radius) {
++void RVOSimulator2D::setAgentRadius(std::size_t agentNo, float radius) {
+   agents_[agentNo]->radius_ = radius;
+ }
+
+-void RVOSimulator::setAgentTimeHorizon(std::size_t agentNo, float timeHorizon) {
++void RVOSimulator2D::setAgentTimeHorizon(std::size_t agentNo, float timeHorizon) {
+   agents_[agentNo]->timeHorizon_ = timeHorizon;
+ }
+
+-void RVOSimulator::setAgentTimeHorizonObst(std::size_t agentNo,
++void RVOSimulator2D::setAgentTimeHorizonObst(std::size_t agentNo,
+                                            float timeHorizonObst) {
+   agents_[agentNo]->timeHorizonObst_ = timeHorizonObst;
+ }
+
+-void RVOSimulator::setAgentVelocity(std::size_t agentNo,
++void RVOSimulator2D::setAgentVelocity(std::size_t agentNo,
+                                     const Vector2 &velocity) {
+   agents_[agentNo]->velocity_ = velocity;
+ }
+-} /* namespace RVO */
++} /* namespace RVO2D */
+diff --git a/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.h b/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.h
+index 29ac88c..40445e6 100644
+--- a/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.h
++++ b/thirdparty/rvo2/rvo2_2d/RVOSimulator2d.h
+@@ -32,30 +32,33 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO_RVO_SIMULATOR_H_
+ #define RVO_RVO_SIMULATOR_H_
+
+ /**
+- * @file  RVOSimulator.h
+- * @brief Declares and defines the RVOSimulator class.
++ * @file  RVOSimulator2d.h
++ * @brief Declares and defines the RVOSimulator2D class.
+  */
+
+ #include <cstddef>
++#include <limits>
+ #include <vector>
+
+-#include "Export.h"
++#include "Line2d.h"
+
+-namespace RVO {
+-class Agent;
+-class KdTree;
++namespace RVO2D {
++class Agent2D;
++class KdTree2D;
+ class Line;
+-class Obstacle;
++class Obstacle2D;
+ class Vector2;
+
+ /**
+- * @relates RVOSimulator
++ * @relates RVOSimulator2D
+  * @brief   Error value. A value equal to the largest unsigned integer that is
+- *          returned in case of an error by functions in RVO::RVOSimulator.
++ *          returned in case of an error by functions in RVO2D::RVOSimulator2D.
+  */
+-RVO_EXPORT extern const std::size_t RVO_ERROR;
++inline constexpr std::size_t RVO2D_ERROR = std::numeric_limits<std::size_t>::max();
+
+ /**
+@@ -63,10 +66,10 @@ RVO_EXPORT extern const std::size_t RVO_ERROR;
+  *        all simulation functionality.
+  */
+-class RVO_EXPORT RVOSimulator {
++class RVOSimulator2D {
+  public:
+   /**
+    * @brief Constructs a simulator instance.
+    */
+-  RVOSimulator();
++  RVOSimulator2D();
+
+   /**
+@@ -106,5 +109,5 @@ class RVO_EXPORT RVOSimulator {
+    *                            be non-negative.
+    */
+-  RVOSimulator(float timeStep, float neighborDist, std::size_t maxNeighbors,
++  RVOSimulator2D(float timeStep, float neighborDist, std::size_t maxNeighbors,
+                float timeHorizon, float timeHorizonObst, float radius,
+                float maxSpeed);
+@@ -148,5 +151,5 @@ class RVO_EXPORT RVOSimulator {
+    *                            velocity of a new agent.
+    */
+-  RVOSimulator(float timeStep, float neighborDist, std::size_t maxNeighbors,
++  RVOSimulator2D(float timeStep, float neighborDist, std::size_t maxNeighbors,
+                float timeHorizon, float timeHorizonObst, float radius,
+                float maxSpeed, const Vector2 &velocity);
+@@ -155,10 +158,10 @@ class RVO_EXPORT RVOSimulator {
+    * @brief Destroys this simulator instance.
+    */
+-  ~RVOSimulator();
++  ~RVOSimulator2D();
+
+   /**
+    * @brief     Adds a new agent with default properties to the simulation.
+    * @param[in] position The two-dimensional starting position of this agent.
+-   * @return    The number of the agent, or RVO::RVO_ERROR when the agent
++   * @return    The number of the agent, or RVO2D::RVO2D_ERROR when the agent
+    *            defaults have not been set.
+    */
+@@ -251,5 +254,5 @@ class RVO_EXPORT RVOSimulator {
+    *                     counterclockwise order.
+    * @return    The number of the first vertex of the obstacle, or
+-   *            RVO::RVO_ERROR when the number of vertices is less than two.
++   *            RVO2D::RVO2D_ERROR when the number of vertices is less than two.
+    * @note      To add a "negative" obstacle, e.g., a bounding polygon around
+    *            the environment, the vertices should be listed in clockwise
+@@ -648,26 +651,21 @@ class RVO_EXPORT RVOSimulator {
+  private:
+   /* Not implemented. */
+-  RVOSimulator(const RVOSimulator &other);
++  RVOSimulator2D(const RVOSimulator2D &other);
+
+   /* Not implemented. */
+-  RVOSimulator &operator=(const RVOSimulator &other);
+-
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable : 4251)
+-#endif /* _MSC_VER */
+-  std::vector<Agent *> agents_;
+-  std::vector<Obstacle *> obstacles_;
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif /* _MSC_VER */
+-  Agent *defaultAgent_;
+-  KdTree *kdTree_;
++  RVOSimulator2D &operator=(const RVOSimulator2D &other);
++
++ public:
++
++  std::vector<Agent2D *> agents_;
++  std::vector<Obstacle2D *> obstacles_;
++  Agent2D *defaultAgent_;
++  KdTree2D *kdTree_;
+   float globalTime_;
+   float timeStep_;
+
+-  friend class KdTree;
++  friend class KdTree2D;
+ };
+-} /* namespace RVO */
++} /* namespace RVO2D */
+
+ #endif /* RVO_RVO_SIMULATOR_H_ */
+diff --git a/thirdparty/rvo2/rvo2_2d/Vector2.cpp b/thirdparty/rvo2/rvo2_2d/Vector2.cpp
+index 8056eeb..eb01ca1 100644
+--- a/thirdparty/rvo2/rvo2_2d/Vector2.cpp
++++ b/thirdparty/rvo2/rvo2_2d/Vector2.cpp
+@@ -32,6 +32,8 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ /**
+- * @file  Vector2.cc
++ * @file  Vector2.cpp
+  * @brief Defines the Vector2 class.
+  */
+@@ -42,5 +44,5 @@
+ #include <ostream>
+
+-namespace RVO {
++namespace RVO2D {
+ const float RVO_EPSILON = 0.00001F;
+
+@@ -134,3 +136,3 @@ float leftOf(const Vector2 &vector1, const Vector2 &vector2,
+
+ Vector2 normalize(const Vector2 &vector) { return vector / abs(vector); }
+-} /* namespace RVO */
++} /* namespace RVO2D */
+diff --git a/thirdparty/rvo2/rvo2_2d/Vector2.h b/thirdparty/rvo2/rvo2_2d/Vector2.h
+index ae55801..75a3e23 100644
+--- a/thirdparty/rvo2/rvo2_2d/Vector2.h
++++ b/thirdparty/rvo2/rvo2_2d/Vector2.h
+@@ -32,4 +32,6 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO_VECTOR2_H_
+ #define RVO_VECTOR2_H_
+@@ -42,16 +44,14 @@
+ #include <iosfwd>
+
+-#include "Export.h"
+-
+-namespace RVO {
++namespace RVO2D {
+ /**
+  * @brief A sufficiently small positive number.
+  */
+-RVO_EXPORT extern const float RVO_EPSILON;
++extern const float RVO_EPSILON;
+
+ /**
+  * @brief Defines a two-dimensional vector.
+  */
+-class RVO_EXPORT Vector2 {
++class Vector2 {
+  public:
+   /**
+@@ -207,5 +207,5 @@ class RVO_EXPORT Vector2 {
+  *            scalar value.
+  */
+-RVO_EXPORT Vector2 operator*(float scalar, const Vector2 &vector);
++Vector2 operator*(float scalar, const Vector2 &vector);
+
+ /**
+@@ -219,5 +219,5 @@ RVO_EXPORT Vector2 operator*(float scalar, const Vector2 &vector);
+  * @return         A reference to the output stream.
+  */
+-RVO_EXPORT std::ostream &operator<<(std::ostream &stream,
++std::ostream &operator<<(std::ostream &stream,
+                                     const Vector2 &vector);
+
+@@ -228,5 +228,5 @@ RVO_EXPORT std::ostream &operator<<(std::ostream &stream,
+  * @return    The length of the two-dimensional vector.
+  */
+-RVO_EXPORT float abs(const Vector2 &vector);
++float abs(const Vector2 &vector);
+
+ /**
+@@ -237,5 +237,5 @@ RVO_EXPORT float abs(const Vector2 &vector);
+  * @return    The squared length of the two-dimensional vector.
+  */
+-RVO_EXPORT float absSq(const Vector2 &vector);
++float absSq(const Vector2 &vector);
+
+ /**
+@@ -247,5 +247,5 @@ RVO_EXPORT float absSq(const Vector2 &vector);
+  * @return    The determinant of the two-dimensional square matrix.
+  */
+-RVO_EXPORT float det(const Vector2 &vector1, const Vector2 &vector2);
++float det(const Vector2 &vector1, const Vector2 &vector2);
+
+ /**
+@@ -259,5 +259,5 @@ RVO_EXPORT float det(const Vector2 &vector1, const Vector2 &vector2);
+  *            vector1-vector2.
+  */
+-RVO_EXPORT float leftOf(const Vector2 &vector1, const Vector2 &vector2,
++float leftOf(const Vector2 &vector1, const Vector2 &vector2,
+                         const Vector2 &vector3);
+
+@@ -270,6 +270,6 @@ RVO_EXPORT float leftOf(const Vector2 &vector1, const Vector2 &vector2,
+  * @return    The normalization of the two-dimensional vector.
+  */
+-RVO_EXPORT Vector2 normalize(const Vector2 &vector);
+-} /* namespace RVO */
++Vector2 normalize(const Vector2 &vector);
++} /* namespace RVO2D */
+
+ #endif /* RVO_VECTOR2_H_ */
+diff --git a/thirdparty/rvo2/rvo2_3d/Agent3d.cpp b/thirdparty/rvo2/rvo2_3d/Agent3d.cpp
+index 028beb0..251572e 100644
+--- a/thirdparty/rvo2/rvo2_3d/Agent3d.cpp
++++ b/thirdparty/rvo2/rvo2_3d/Agent3d.cpp
+@@ -32,13 +32,15 @@
+  */
+
+-#include "Agent.h"
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
++#include "Agent3d.h"
+
+ #include <algorithm>
+ #include <cmath>
+
+-#include "KdTree.h"
+-#include "RVOSimulator.h"
++#include "KdTree3d.h"
++#include "RVOSimulator3d.h"
+
+-namespace RVO {
++namespace RVO3D {
+ namespace {
+ /**
+@@ -356,5 +358,5 @@ void linearProgram4(const std::vector<Plane> &planes, std::size_t beginPlane,
+ } /* namespace */
+
+-Agent::Agent(RVOSimulator *sim)
++Agent3D::Agent3D(RVOSimulator3D *sim)
+     : sim_(sim),
+       id_(0U),
+@@ -365,15 +367,15 @@ Agent::Agent(RVOSimulator *sim)
+       timeHorizon_(0.0F) {}
+
+-Agent::~Agent() {}
++Agent3D::~Agent3D() {}
+
+-void Agent::computeNeighbors() {
++void Agent3D::computeNeighbors(RVOSimulator3D *sim) {
+   agentNeighbors_.clear();
+
+   if (maxNeighbors_ > 0U) {
+-    sim_->kdTree_->computeAgentNeighbors(this, neighborDist_ * neighborDist_);
++    sim->kdTree_->computeAgentNeighbors(this, neighborDist_ * neighborDist_);
+   }
+ }
+
+-void Agent::computeNewVelocity() {
++void Agent3D::computeNewVelocity(RVOSimulator3D *sim) {
+   orcaPlanes_.clear();
+   const float invTimeHorizon = 1.0F / timeHorizon_;
+@@ -381,5 +383,5 @@ void Agent::computeNewVelocity() {
+   /* Create agent ORCA planes. */
+   for (std::size_t i = 0U; i < agentNeighbors_.size(); ++i) {
+-    const Agent *const other = agentNeighbors_[i].second;
++    const Agent3D *const other = agentNeighbors_[i].second;
+     const Vector3 relativePosition = other->position_ - position_;
+     const Vector3 relativeVelocity = velocity_ - other->velocity_;
+@@ -424,5 +426,5 @@ void Agent::computeNewVelocity() {
+     } else {
+       /* Collision. */
+-      const float invTimeStep = 1.0F / sim_->timeStep_;
++      const float invTimeStep = 1.0F / sim->timeStep_;
+       const Vector3 w = relativeVelocity - invTimeStep * relativePosition;
+       const float wLength = abs(w);
+@@ -445,5 +447,10 @@ void Agent::computeNewVelocity() {
+ }
+
+-void Agent::insertAgentNeighbor(const Agent *agent, float &rangeSq) {
++void Agent3D::insertAgentNeighbor(const Agent3D *agent, float &rangeSq) {
++  if ((avoidance_mask_ & agent->avoidance_layers_) == 0U ||
++      avoidance_priority_ > agent->avoidance_priority_) {
++    return;
++  }
++
+   if (this != agent) {
+     const float distSq = absSq(position_ - agent->position_);
+@@ -470,7 +477,7 @@ void Agent::insertAgentNeighbor(const Agent *agent, float &rangeSq) {
+ }
+
+-void Agent::update() {
++void Agent3D::update(RVOSimulator3D *sim) {
+   velocity_ = newVelocity_;
+-  position_ += velocity_ * sim_->timeStep_;
++  position_ += velocity_ * sim->timeStep_;
+ }
+-} /* namespace RVO */
++} /* namespace RVO3D */
+diff --git a/thirdparty/rvo2/rvo2_3d/Agent3d.h b/thirdparty/rvo2/rvo2_3d/Agent3d.h
+index 3602775..06a7698 100644
+--- a/thirdparty/rvo2/rvo2_3d/Agent3d.h
++++ b/thirdparty/rvo2/rvo2_3d/Agent3d.h
+@@ -32,47 +32,52 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO3D_AGENT_H_
+ #define RVO3D_AGENT_H_
+
+ /**
+- * @file  Agent.h
+- * @brief Contains the Agent class.
++ * @file  Agent3d.h
++ * @brief Contains the Agent3D class.
+  */
+
+ #include <cstddef>
++#include <cstdint>
+ #include <utility>
+ #include <vector>
+
+-#include "Plane.h"
++#include "RVOSimulator3d.h"
++
++#include "Plane3d.h"
+ #include "Vector3.h"
+
+-namespace RVO {
+-class RVOSimulator;
++namespace RVO3D {
++class RVOSimulator3D;
+
+ /**
+  * @brief Defines an agent in the simulation.
+  */
+-class Agent {
+- private:
++class Agent3D {
++ public:
+   /**
+    * @brief     Constructs an agent instance.
+    * @param[in] sim The simulator instance.
+    */
+-  explicit Agent(RVOSimulator *sim);
++  explicit Agent3D(RVOSimulator3D *sim = nullptr);
+
+   /**
+    * @brief Destroys this agent instance.
+    */
+-  ~Agent();
++  ~Agent3D();
+
+   /**
+    * @brief Computes the neighbors of this agent.
+    */
+-  void computeNeighbors();
++  void computeNeighbors(RVOSimulator3D *sim);
+
+   /**
+    * @brief Computes the new velocity of this agent.
+    */
+-  void computeNewVelocity();
++  void computeNewVelocity(RVOSimulator3D *sim);
+
+   /**
+@@ -82,5 +87,5 @@ class Agent {
+    * @param[in] rangeSq The squared range around this agent.
+    */
+-  void insertAgentNeighbor(const Agent *agent,
++  void insertAgentNeighbor(const Agent3D *agent,
+                            float &rangeSq); /* NOLINT(runtime/references) */
+
+@@ -89,11 +94,5 @@ class Agent {
+    *        velocity of this agent.
+    */
+-  void update();
+-
+-  /* Not implemented. */
+-  Agent(const Agent &other);
+-
+-  /* Not implemented. */
+-  Agent &operator=(const Agent &other);
++  void update(RVOSimulator3D *sim);
+
+   Vector3 newVelocity_;
+@@ -101,5 +100,10 @@ class Agent {
+   Vector3 prefVelocity_;
+   Vector3 velocity_;
+-  RVOSimulator *sim_;
++  RVOSimulator3D *sim_;
++  // The navigation API retains height, but 3D agents collide as spheres.
++  float height_ = 1.0F;
++  std::uint32_t avoidance_layers_ = 1U;
++  std::uint32_t avoidance_mask_ = 1U;
++  float avoidance_priority_ = 1.0F;
+   std::size_t id_;
+   std::size_t maxNeighbors_;
+@@ -108,11 +112,13 @@ class Agent {
+   float radius_;
+   float timeHorizon_;
+-  std::vector<std::pair<float, const Agent *> > agentNeighbors_;
++  // Retained for navigation mode switches. Volumetric ORCA uses spheres only.
++  float timeHorizonObst_ = 0.0F;
++  std::vector<std::pair<float, const Agent3D *> > agentNeighbors_;
+   std::vector<Plane> orcaPlanes_;
+
+-  friend class KdTree;
+-  friend class RVOSimulator;
++  friend class KdTree3D;
++  friend class RVOSimulator3D;
+ };
+-} /* namespace RVO */
++} /* namespace RVO3D */
+
+ #endif /* RVO3D_AGENT_H_ */
+diff --git a/thirdparty/rvo2/rvo2_3d/Definitions.h b/thirdparty/rvo2/rvo2_3d/Definitions.h
+new file mode 100644
+index 0000000..34d1d06
+--- /dev/null
++++ b/thirdparty/rvo2/rvo2_3d/Definitions.h
+@@ -0,0 +1,53 @@
++/*
++ * Definitions.h
++ * RVO2-3D Library
++ *
++ * Copyright 2008 University of North Carolina at Chapel Hill
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     https://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ *
++ * Please send all bug reports to <geom@cs.unc.edu>.
++ *
++ * The authors may be contacted via:
++ *
++ * Jur van den Berg, Stephen J. Guy, Jamie Snape, Ming C. Lin, Dinesh Manocha
++ * Dept. of Computer Science
++ * 201 S. Columbia St.
++ * Frederick P. Brooks, Jr. Computer Science Bldg.
++ * Chapel Hill, N.C. 27599-3175
++ * United States of America
++ *
++ * <https://gamma.cs.unc.edu/RVO2/>
++ */
++
++/**
++ * \file   Definitions.h
++ * \brief  Contains functions and constants used in multiple classes.
++ */
++
++#ifndef RVO3D_DEFINITIONS_H_
++#define RVO3D_DEFINITIONS_H_
++
++namespace RVO3D {
++	/**
++	 * \brief   Computes the square of a float.
++	 * \param   scalar  The float to be squared.
++	 * \return  The square of the float.
++	 */
++	inline float sqr(float scalar)
++	{
++		return scalar * scalar;
++	}
++}
++
++#endif /* RVO3D_DEFINITIONS_H_ */
+diff --git a/thirdparty/rvo2/rvo2_3d/KdTree3d.cpp b/thirdparty/rvo2/rvo2_3d/KdTree3d.cpp
+index 7913842..17ccc05 100644
+--- a/thirdparty/rvo2/rvo2_3d/KdTree3d.cpp
++++ b/thirdparty/rvo2/rvo2_3d/KdTree3d.cpp
+@@ -32,14 +32,16 @@
+  */
+
+-#include "KdTree.h"
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
++#include "KdTree3d.h"
+
+ #include <algorithm>
+ #include <utility>
+
+-#include "Agent.h"
+-#include "RVOSimulator.h"
++#include "Agent3d.h"
++#include "RVOSimulator3d.h"
+ #include "Vector3.h"
+
+-namespace RVO {
++namespace RVO3D {
+ namespace {
+ /**
+@@ -49,55 +51,14 @@ const std::size_t RVO3D_MAX_LEAF_SIZE = 10U;
+ } /* namespace */
+
+-/**
+- * @brief Defines an agent k-D tree node.
+- */
+-class KdTree::AgentTreeNode {
+- public:
+-  /**
+-   * @brief Constructs an agent k-D tree node.
+-   */
+-  AgentTreeNode();
+-
+-  /**
+-   * @brief The beginning node number.
+-   */
+-  std::size_t begin;
+-
+-  /**
+-   * @brief The ending node number.
+-   */
+-  std::size_t end;
+-
+-  /**
+-   * @brief The left node number.
+-   */
+-  std::size_t left;
+-
+-  /**
+-   * @brief The right node number.
+-   */
+-  std::size_t right;
+-
+-  /**
+-   * @brief The maximum coordinates.
+-   */
+-  Vector3 maxCoord;
+-
+-  /**
+-   * @brief The minimum coordinates.
+-   */
+-  Vector3 minCoord;
+-};
+-
+-KdTree::AgentTreeNode::AgentTreeNode()
++KdTree3D::AgentTreeNode::AgentTreeNode()
+     : begin(0U), end(0U), left(0U), right(0U) {}
+
+-KdTree::KdTree(RVOSimulator *sim) : sim_(sim) {}
++KdTree3D::KdTree3D(RVOSimulator3D *sim) : sim_(sim) {}
+
+-KdTree::~KdTree() {}
+-
+-void KdTree::buildAgentTree() {
+-  agents_ = sim_->agents_;
++KdTree3D::~KdTree3D() {}
+
++void KdTree3D::buildAgentTree(std::vector<Agent3D *> agents) {
++  // Navigation owns the agents and may replace the list without changing its size.
++  agents_.swap(agents);
+   if (!agents_.empty()) {
+     agentTree_.resize(2U * agents_.size() - 1U);
+@@ -106,5 +67,5 @@ void KdTree::buildAgentTree() {
+ }
+
+-void KdTree::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
++void KdTree3D::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
+                                      std::size_t node) {
+   agentTree_[node].begin = begin;
+@@ -183,9 +144,11 @@ void KdTree::buildAgentTreeRecursive(std::size_t begin, std::size_t end,
+ }
+
+-void KdTree::computeAgentNeighbors(Agent *agent, float rangeSq) const {
+-  queryAgentTreeRecursive(agent, rangeSq, 0U);
++void KdTree3D::computeAgentNeighbors(Agent3D *agent, float rangeSq) const {
++  if (!agents_.empty()) {
++    queryAgentTreeRecursive(agent, rangeSq, 0U);
++  }
+ }
+
+-void KdTree::queryAgentTreeRecursive(Agent *agent, float &rangeSq,
++void KdTree3D::queryAgentTreeRecursive(Agent3D *agent, float &rangeSq,
+                                      std::size_t node) const {
+   if (agentTree_[node].end - agentTree_[node].begin <= RVO3D_MAX_LEAF_SIZE) {
+@@ -262,3 +225,3 @@ void KdTree::queryAgentTreeRecursive(Agent *agent, float &rangeSq,
+   }
+ }
+-} /* namespace RVO */
++} /* namespace RVO3D */
+diff --git a/thirdparty/rvo2/rvo2_3d/KdTree3d.h b/thirdparty/rvo2/rvo2_3d/KdTree3d.h
+index 707e47a..7e87ff1 100644
+--- a/thirdparty/rvo2/rvo2_3d/KdTree3d.h
++++ b/thirdparty/rvo2/rvo2_3d/KdTree3d.h
+@@ -32,10 +32,12 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO3D_KD_TREE_H_
+ #define RVO3D_KD_TREE_H_
+
+ /**
+- * @file  KdTree.h
+- * @brief Contains the KdTree class.
++ * @file  KdTree3d.h
++ * @brief Contains the KdTree3D class.
+  */
+
+@@ -43,14 +45,56 @@
+ #include <vector>
+
+-namespace RVO {
+-class Agent;
+-class RVOSimulator;
++#include "Vector3.h"
++
++namespace RVO3D {
++class Agent3D;
++class RVOSimulator3D;
+
+ /**
+  * @brief Defines a k-D tree for agents in the simulation.
+  */
+-class KdTree {
+- private:
+-  class AgentTreeNode;
++class KdTree3D {
++ public:
++  /**
++   * @brief Defines an agent k-D tree node.
++   */
++  class AgentTreeNode {
++   public:
++    /**
++     * @brief Constructs an agent k-D tree node.
++     */
++    AgentTreeNode();
++
++    /**
++     * @brief The beginning node number.
++     */
++    std::size_t begin;
++
++    /**
++     * @brief The ending node number.
++     */
++    std::size_t end;
++
++    /**
++     * @brief The left node number.
++     */
++    std::size_t left;
++
++    /**
++     * @brief The right node number.
++     */
++    std::size_t right;
++
++    /**
++     * @brief The maximum coordinates.
++     */
++    Vector3 maxCoord;
++
++    /**
++     * @brief The minimum coordinates.
++     */
++    Vector3 minCoord;
++  };
++  using AgentTreeNode3D = AgentTreeNode;
+
+   /**
+@@ -58,15 +102,15 @@ class KdTree {
+    * @param[in] sim The simulator instance.
+    */
+-  explicit KdTree(RVOSimulator *sim);
++  explicit KdTree3D(RVOSimulator3D *sim);
+
+   /**
+    * @brief Destroys this k-D tree instance.
+    */
+-  ~KdTree();
++  ~KdTree3D();
+
+   /**
+    * @brief Builds an agent k-D tree.
+    */
+-  void buildAgentTree();
++  void buildAgentTree(std::vector<Agent3D *> agents);
+
+   /**
+@@ -85,5 +129,5 @@ class KdTree {
+    * @param[in] rangeSq The squared range around the agent.
+    */
+-  void computeAgentNeighbors(Agent *agent, float rangeSq) const;
++  void computeAgentNeighbors(Agent3D *agent, float rangeSq) const;
+
+   /**
+@@ -96,22 +140,25 @@ class KdTree {
+    */
+
+-  void queryAgentTreeRecursive(Agent *agent,
++  void queryAgentTreeRecursive(Agent3D *agent,
+                                float &rangeSq, /* NOLINT(runtime/references) */
+                                std::size_t node) const;
+
++ private:
+   /* Not implemented. */
+-  KdTree(const KdTree &other);
++  KdTree3D(const KdTree3D &other);
+
+   /* Not implemented. */
+-  KdTree &operator=(const KdTree &other);
++  KdTree3D &operator=(const KdTree3D &other);
++
++ public:
+
+-  std::vector<Agent *> agents_;
++  std::vector<Agent3D *> agents_;
+   std::vector<AgentTreeNode> agentTree_;
+-  RVOSimulator *sim_;
++  RVOSimulator3D *sim_;
+
+-  friend class Agent;
+-  friend class RVOSimulator;
++  friend class Agent3D;
++  friend class RVOSimulator3D;
+ };
+-} /* namespace RVO */
++} /* namespace RVO3D */
+
+ #endif /* RVO3D_KD_TREE_H_ */
+diff --git a/thirdparty/rvo2/rvo2_3d/Plane3d.cpp b/thirdparty/rvo2/rvo2_3d/Plane3d.cpp
+index 79f1aaf..8b1fa6e 100644
+--- a/thirdparty/rvo2/rvo2_3d/Plane3d.cpp
++++ b/thirdparty/rvo2/rvo2_3d/Plane3d.cpp
+@@ -32,7 +32,9 @@
+  */
+
+-#include "Plane.h"
++// Modified for EGP navigation and simultaneous 2D and 3D use.
+
+-namespace RVO {
++#include "Plane3d.h"
++
++namespace RVO3D {
+ Plane::Plane() {}
+-} /* namespace RVO */
++} /* namespace RVO3D */
+diff --git a/thirdparty/rvo2/rvo2_3d/Plane3d.h b/thirdparty/rvo2/rvo2_3d/Plane3d.h
+index 5f03f65..74c4ae0 100644
+--- a/thirdparty/rvo2/rvo2_3d/Plane3d.h
++++ b/thirdparty/rvo2/rvo2_3d/Plane3d.h
+@@ -32,20 +32,21 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO3D_PLANE_H_
+ #define RVO3D_PLANE_H_
+
+ /**
+- * @file  Plane.h
++ * @file  Plane3d.h
+  * @brief Contains the Plane class.
+  */
+
+-#include "Export.h"
+ #include "Vector3.h"
+
+-namespace RVO {
++namespace RVO3D {
+ /**
+  * @brief Defines a plane.
+  */
+-class RVO3D_EXPORT Plane {
++class Plane {
+  public:
+   /**
+@@ -64,5 +65,5 @@ class RVO3D_EXPORT Plane {
+   Vector3 normal;
+ };
+-} /* namespace RVO */
++} /* namespace RVO3D */
+
+ #endif /* RVO3D_PLANE_H_ */
+diff --git a/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.cpp b/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.cpp
+index 28472f7..a41a9f8 100644
+--- a/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.cpp
++++ b/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.cpp
+@@ -32,29 +32,27 @@
+  */
+
+-#include "RVOSimulator.h"
++// Modified for EGP navigation and simultaneous 2D and 3D use.
+
+-#include <utility>
++#include "RVOSimulator3d.h"
+
+-#ifdef _OPENMP
+-#include <omp.h>
+-#endif /* _OPENMP */
++#include <utility>
+
+-#include "Agent.h"
+-#include "KdTree.h"
+-#include "Plane.h"
++#include "Agent3d.h"
++#include "KdTree3d.h"
++#include "Plane3d.h"
+
+-namespace RVO {
+-RVOSimulator::RVOSimulator()
++namespace RVO3D {
++RVOSimulator3D::RVOSimulator3D()
+     : defaultAgent_(NULL),
+-      kdTree_(new KdTree(this)),
++      kdTree_(new KdTree3D(this)),
+       globalTime_(0.0F),
+       timeStep_(0.0F) {}
+
+-RVOSimulator::RVOSimulator(float timeStep, float neighborDist,
++RVOSimulator3D::RVOSimulator3D(float timeStep, float neighborDist,
+                            std::size_t maxNeighbors, float timeHorizon,
+                            float radius, float maxSpeed,
+                            const Vector3 &velocity)
+-    : defaultAgent_(new Agent(this)),
+-      kdTree_(new KdTree(this)),
++    : defaultAgent_(new Agent3D(this)),
++      kdTree_(new KdTree3D(this)),
+       globalTime_(0.0F),
+       timeStep_(timeStep) {
+@@ -67,5 +65,5 @@ RVOSimulator::RVOSimulator(float timeStep, float neighborDist,
+ }
+
+-RVOSimulator::~RVOSimulator() {
++RVOSimulator3D::~RVOSimulator3D() {
+   delete defaultAgent_;
+   delete kdTree_;
+@@ -76,23 +74,23 @@ RVOSimulator::~RVOSimulator() {
+ }
+
+-std::size_t RVOSimulator::getAgentNumAgentNeighbors(std::size_t agentNo) const {
++std::size_t RVOSimulator3D::getAgentNumAgentNeighbors(std::size_t agentNo) const {
+   return agents_[agentNo]->agentNeighbors_.size();
+ }
+
+-std::size_t RVOSimulator::getAgentAgentNeighbor(std::size_t agentNo,
++std::size_t RVOSimulator3D::getAgentAgentNeighbor(std::size_t agentNo,
+                                                 std::size_t neighborNo) const {
+   return agents_[agentNo]->agentNeighbors_[neighborNo].second->id_;
+ }
+
+-std::size_t RVOSimulator::getAgentNumORCAPlanes(std::size_t agentNo) const {
++std::size_t RVOSimulator3D::getAgentNumORCAPlanes(std::size_t agentNo) const {
+   return agents_[agentNo]->orcaPlanes_.size();
+ }
+
+-const Plane &RVOSimulator::getAgentORCAPlane(std::size_t agentNo,
++const Plane &RVOSimulator3D::getAgentORCAPlane(std::size_t agentNo,
+                                              std::size_t planeNo) const {
+   return agents_[agentNo]->orcaPlanes_[planeNo];
+ }
+
+-void RVOSimulator::removeAgent(std::size_t agentNo) {
++void RVOSimulator3D::removeAgent(std::size_t agentNo) {
+   delete agents_[agentNo];
+   agents_[agentNo] = agents_.back();
+@@ -100,10 +98,10 @@ void RVOSimulator::removeAgent(std::size_t agentNo) {
+ }
+
+-std::size_t RVOSimulator::addAgent(const Vector3 &position) {
++std::size_t RVOSimulator3D::addAgent(const Vector3 &position) {
+   if (defaultAgent_ == NULL) {
+     return RVO3D_ERROR;
+   }
+
+-  Agent *agent = new Agent(this);
++  Agent3D *agent = new Agent3D(this);
+
+   agent->position_ = position;
+@@ -122,9 +120,9 @@ std::size_t RVOSimulator::addAgent(const Vector3 &position) {
+ }
+
+-std::size_t RVOSimulator::addAgent(const Vector3 &position, float neighborDist,
++std::size_t RVOSimulator3D::addAgent(const Vector3 &position, float neighborDist,
+                                    std::size_t maxNeighbors, float timeHorizon,
+                                    float radius, float maxSpeed,
+                                    const Vector3 &velocity) {
+-  Agent *agent = new Agent(this);
++  Agent3D *agent = new Agent3D(this);
+
+   agent->position_ = position;
+@@ -143,20 +141,14 @@ std::size_t RVOSimulator::addAgent(const Vector3 &position, float neighborDist,
+ }
+
+-void RVOSimulator::doStep() {
+-  kdTree_->buildAgentTree();
++void RVOSimulator3D::doStep() {
++  kdTree_->buildAgentTree(agents_);
+
+-#ifdef _OPENMP
+-#pragma omp parallel for
+-#endif /* _OPENMP */
+   for (std::size_t i = 0U; i < agents_.size(); ++i) {
+-    agents_[i]->computeNeighbors();
+-    agents_[i]->computeNewVelocity();
++    agents_[i]->computeNeighbors(this);
++    agents_[i]->computeNewVelocity(this);
+   }
+
+-#ifdef _OPENMP
+-#pragma omp parallel for
+-#endif /* _OPENMP */
+   for (std::size_t i = 0U; i < agents_.size(); ++i) {
+-    agents_[i]->update();
++    agents_[i]->update(this);
+   }
+
+@@ -164,42 +156,42 @@ void RVOSimulator::doStep() {
+ }
+
+-std::size_t RVOSimulator::getAgentMaxNeighbors(std::size_t agentNo) const {
++std::size_t RVOSimulator3D::getAgentMaxNeighbors(std::size_t agentNo) const {
+   return agents_[agentNo]->maxNeighbors_;
+ }
+
+-float RVOSimulator::getAgentMaxSpeed(std::size_t agentNo) const {
++float RVOSimulator3D::getAgentMaxSpeed(std::size_t agentNo) const {
+   return agents_[agentNo]->maxSpeed_;
+ }
+
+-float RVOSimulator::getAgentNeighborDist(std::size_t agentNo) const {
++float RVOSimulator3D::getAgentNeighborDist(std::size_t agentNo) const {
+   return agents_[agentNo]->neighborDist_;
+ }
+
+-const Vector3 &RVOSimulator::getAgentPosition(std::size_t agentNo) const {
++const Vector3 &RVOSimulator3D::getAgentPosition(std::size_t agentNo) const {
+   return agents_[agentNo]->position_;
+ }
+
+-const Vector3 &RVOSimulator::getAgentPrefVelocity(std::size_t agentNo) const {
++const Vector3 &RVOSimulator3D::getAgentPrefVelocity(std::size_t agentNo) const {
+   return agents_[agentNo]->prefVelocity_;
+ }
+
+-float RVOSimulator::getAgentRadius(std::size_t agentNo) const {
++float RVOSimulator3D::getAgentRadius(std::size_t agentNo) const {
+   return agents_[agentNo]->radius_;
+ }
+
+-float RVOSimulator::getAgentTimeHorizon(std::size_t agentNo) const {
++float RVOSimulator3D::getAgentTimeHorizon(std::size_t agentNo) const {
+   return agents_[agentNo]->timeHorizon_;
+ }
+
+-const Vector3 &RVOSimulator::getAgentVelocity(std::size_t agentNo) const {
++const Vector3 &RVOSimulator3D::getAgentVelocity(std::size_t agentNo) const {
+   return agents_[agentNo]->velocity_;
+ }
+
+-void RVOSimulator::setAgentDefaults(float neighborDist,
++void RVOSimulator3D::setAgentDefaults(float neighborDist,
+                                     std::size_t maxNeighbors, float timeHorizon,
+                                     float radius, float maxSpeed,
+                                     const Vector3 &velocity) {
+   if (defaultAgent_ == NULL) {
+-    defaultAgent_ = new Agent(this);
++    defaultAgent_ = new Agent3D(this);
+   }
+
+@@ -212,39 +204,39 @@ void RVOSimulator::setAgentDefaults(float neighborDist,
+ }
+
+-void RVOSimulator::setAgentMaxNeighbors(std::size_t agentNo,
++void RVOSimulator3D::setAgentMaxNeighbors(std::size_t agentNo,
+                                         std::size_t maxNeighbors) {
+   agents_[agentNo]->maxNeighbors_ = maxNeighbors;
+ }
+
+-void RVOSimulator::setAgentMaxSpeed(std::size_t agentNo, float maxSpeed) {
++void RVOSimulator3D::setAgentMaxSpeed(std::size_t agentNo, float maxSpeed) {
+   agents_[agentNo]->maxSpeed_ = maxSpeed;
+ }
+
+-void RVOSimulator::setAgentNeighborDist(std::size_t agentNo,
++void RVOSimulator3D::setAgentNeighborDist(std::size_t agentNo,
+                                         float neighborDist) {
+   agents_[agentNo]->neighborDist_ = neighborDist;
+ }
+
+-void RVOSimulator::setAgentPosition(std::size_t agentNo,
++void RVOSimulator3D::setAgentPosition(std::size_t agentNo,
+                                     const Vector3 &position) {
+   agents_[agentNo]->position_ = position;
+ }
+
+-void RVOSimulator::setAgentPrefVelocity(std::size_t agentNo,
++void RVOSimulator3D::setAgentPrefVelocity(std::size_t agentNo,
+                                         const Vector3 &prefVelocity) {
+   agents_[agentNo]->prefVelocity_ = prefVelocity;
+ }
+
+-void RVOSimulator::setAgentRadius(std::size_t agentNo, float radius) {
++void RVOSimulator3D::setAgentRadius(std::size_t agentNo, float radius) {
+   agents_[agentNo]->radius_ = radius;
+ }
+
+-void RVOSimulator::setAgentTimeHorizon(std::size_t agentNo, float timeHorizon) {
++void RVOSimulator3D::setAgentTimeHorizon(std::size_t agentNo, float timeHorizon) {
+   agents_[agentNo]->timeHorizon_ = timeHorizon;
+ }
+
+-void RVOSimulator::setAgentVelocity(std::size_t agentNo,
++void RVOSimulator3D::setAgentVelocity(std::size_t agentNo,
+                                     const Vector3 &velocity) {
+   agents_[agentNo]->velocity_ = velocity;
+ }
+-} /* namespace RVO */
++} /* namespace RVO3D */
+diff --git a/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.h b/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.h
+index 86f66e1..70d8fc6 100644
+--- a/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.h
++++ b/thirdparty/rvo2/rvo2_3d/RVOSimulator3d.h
+@@ -32,10 +32,12 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO3D_RVO_SIMULATOR_H_
+ #define RVO3D_RVO_SIMULATOR_H_
+
+ /**
+- * @file  RVOSimulator.h
+- * @brief Contains the RVOSimulator class.
++ * @file  RVOSimulator3d.h
++ * @brief Contains the RVOSimulator3D class.
+  */
+
+@@ -44,15 +46,14 @@
+ #include <vector>
+
+-#include "Export.h"
+-#include "Vector3.h"
++#include "Plane3d.h"
+
+-namespace RVO {
+-class Agent;
+-class KdTree;
++namespace RVO3D {
++class Agent3D;
++class KdTree3D;
+ class Plane;
+
+ /**
+  * @brief Error value. A value equal to the largest unsigned integer, which is
+- *        returned in case of an error by functions in RVO::RVOSimulator.
++ *        returned in case of an error by functions in RVO3D::RVOSimulator3D.
+  */
+ const std::size_t RVO3D_ERROR = std::numeric_limits<std::size_t>::max();
+@@ -62,10 +63,10 @@ const std::size_t RVO3D_ERROR = std::numeric_limits<std::size_t>::max();
+  *        all simulation functionality.
+  */
+-class RVO3D_EXPORT RVOSimulator {
++class RVOSimulator3D {
+  public:
+   /**
+    * @brief Constructs a simulator instance.
+    */
+-  RVOSimulator();
++  RVOSimulator3D();
+
+   /**
+@@ -98,5 +99,5 @@ class RVO3D_EXPORT RVOSimulator {
+    *                         velocity of a new agent (optional).
+    */
+-  RVOSimulator(float timeStep, float neighborDist, std::size_t maxNeighbors,
++  RVOSimulator3D(float timeStep, float neighborDist, std::size_t maxNeighbors,
+                float timeHorizon, float radius, float maxSpeed,
+                const Vector3 &velocity = Vector3());
+@@ -105,10 +106,10 @@ class RVO3D_EXPORT RVOSimulator {
+    * @brief Destroys this simulator instance.
+    */
+-  ~RVOSimulator();
++  ~RVOSimulator3D();
+
+   /**
+    * @brief     Adds a new agent with default properties to the simulation.
+    * @param[in] position The three-dimensional starting position of this agent.
+-   * @return    The number of the agent or RVO::RVO3D_ERROR when the agent
++   * @return    The number of the agent or RVO3D::RVO3D_ERROR when the agent
+    *            defaults have not been set.
+    */
+@@ -397,26 +398,21 @@ class RVO3D_EXPORT RVOSimulator {
+  private:
+   /* Not implemented. */
+-  RVOSimulator(const RVOSimulator &other);
++  RVOSimulator3D(const RVOSimulator3D &other);
+
+   /* Not implemented. */
+-  RVOSimulator &operator=(const RVOSimulator &other);
++  RVOSimulator3D &operator=(const RVOSimulator3D &other);
++
++ public:
+
+-  Agent *defaultAgent_;
+-  KdTree *kdTree_;
++  Agent3D *defaultAgent_;
++  KdTree3D *kdTree_;
+   float globalTime_;
+   float timeStep_;
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable : 4251)
+-#endif /* _MSC_VER */
+-  std::vector<Agent *> agents_;
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif /* _MSC_VER */
+-
+-  friend class Agent;
+-  friend class KdTree;
++  std::vector<Agent3D *> agents_;
++
++  friend class Agent3D;
++  friend class KdTree3D;
+ };
+-} /* namespace RVO */
++} /* namespace RVO3D */
+
+ #endif /* RVO3D_RVO_SIMULATOR_H_ */
+diff --git a/thirdparty/rvo2/rvo2_3d/Vector3.cpp b/thirdparty/rvo2/rvo2_3d/Vector3.cpp
+index fc21a6e..f48a84d 100644
+--- a/thirdparty/rvo2/rvo2_3d/Vector3.cpp
++++ b/thirdparty/rvo2/rvo2_3d/Vector3.cpp
+@@ -32,4 +32,6 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #include "Vector3.h"
+
+@@ -37,5 +39,5 @@
+ #include <ostream>
+
+-namespace RVO {
++namespace RVO3D {
+ Vector3::Vector3() : val_() {
+   val_[0] = 0.0F;
+@@ -168,3 +170,3 @@ Vector3 cross(const Vector3 &vector1, const Vector3 &vector2) {
+ Vector3 normalize(const Vector3 &vector) { return vector / abs(vector); }
+
+-} /* namespace RVO */
++} /* namespace RVO3D */
+diff --git a/thirdparty/rvo2/rvo2_3d/Vector3.h b/thirdparty/rvo2/rvo2_3d/Vector3.h
+index da6b681..097a66b 100644
+--- a/thirdparty/rvo2/rvo2_3d/Vector3.h
++++ b/thirdparty/rvo2/rvo2_3d/Vector3.h
+@@ -32,4 +32,6 @@
+  */
+
++// Modified for EGP navigation and simultaneous 2D and 3D use.
++
+ #ifndef RVO3D_VECTOR3_H_
+ #define RVO3D_VECTOR3_H_
+@@ -43,11 +45,9 @@
+ #include <iosfwd>
+
+-#include "Export.h"
+-
+-namespace RVO {
++namespace RVO3D {
+ /**
+  * @brief Defines a three-dimensional vector.
+  */
+-class RVO3D_EXPORT Vector3 {
++class Vector3 {
+  public:
+   /**
+@@ -257,5 +257,5 @@ class RVO3D_EXPORT Vector3 {
+  *            scalar value.
+  */
+-RVO3D_EXPORT Vector3 operator*(float scalar, const Vector3 &vector);
++Vector3 operator*(float scalar, const Vector3 &vector);
+
+ /**
+@@ -269,5 +269,5 @@ RVO3D_EXPORT Vector3 operator*(float scalar, const Vector3 &vector);
+  * @return        A reference to the output stream.
+  */
+-RVO3D_EXPORT std::ostream &operator<<(std::ostream &stream,
++std::ostream &operator<<(std::ostream &stream,
+                                       const Vector3 &vector);
+
+@@ -279,5 +279,5 @@ RVO3D_EXPORT std::ostream &operator<<(std::ostream &stream,
+  * @return    The length of the three-dimensional vector.
+  */
+-RVO3D_EXPORT float abs(const Vector3 &vector);
++float abs(const Vector3 &vector);
+
+ /**
+@@ -289,5 +289,5 @@ RVO3D_EXPORT float abs(const Vector3 &vector);
+  * @return    The squared length of the three-dimensional vector.
+  */
+-RVO3D_EXPORT float absSq(const Vector3 &vector);
++float absSq(const Vector3 &vector);
+
+ /**
+@@ -301,5 +301,5 @@ RVO3D_EXPORT float absSq(const Vector3 &vector);
+  * @return    The cross product of the two specified vectors.
+  */
+-RVO3D_EXPORT Vector3 cross(const Vector3 &vector1, const Vector3 &vector2);
++Vector3 cross(const Vector3 &vector1, const Vector3 &vector2);
+
+ /**
+@@ -311,6 +311,6 @@ RVO3D_EXPORT Vector3 cross(const Vector3 &vector1, const Vector3 &vector2);
+  * @return    The normalization of the three-dimensional vector.
+  */
+-RVO3D_EXPORT Vector3 normalize(const Vector3 &vector);
+-} /* namespace RVO */
++Vector3 normalize(const Vector3 &vector);
++} /* namespace RVO3D */
+
+ #endif /* RVO3D_VECTOR3_H_ */

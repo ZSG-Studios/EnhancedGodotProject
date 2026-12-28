@@ -1,0 +1,29 @@
+diff --git a/src/ECS/Entity/Store/NodeTree.cs b/src/ECS/Entity/Store/NodeTree.cs
+index 9802149..e1a1ea1 100644
+--- a/src/ECS/Entity/Store/NodeTree.cs
++++ b/src/ECS/Entity/Store/NodeTree.cs
+@@ -211,13 +211,17 @@ public partial class EntityStore
+     
+     private int RemoveChildNode (int parentId, int childId)
+     {
+-        var parent          = new Entity(this, parentId);
+-        ref var treeNode    = ref GetTreeNodeRef(parent);
+-        var childIds        = treeNode.GetChildIds(this);
+-        int index           = childIds.LastIndexOf(childId); // enable O(1) if childId == last child
+-        if (index != -1) {
+-            treeNode.childIds.RemoveAt(index, extension.childHeap, keepOrder: true);
+-            return index;
++        // Read the parent's TreeNode without adding one: a parent that lists the child already has it.
++        // A missing parent or TreeNode breaks the invariant below just as a missing child id does.
++        ref var parentNode  = ref nodes[parentId];
++        if (parentNode.archetype?.heapMap[StructInfo<TreeNode>.Index] is StructHeap<TreeNode> heap) {
++            ref var treeNode    = ref heap.components[parentNode.compIndex];
++            var childIds        = treeNode.GetChildIds(this);
++            int index           = childIds.LastIndexOf(childId); // enable O(1) if childId == last child
++            if (index != -1) {
++                treeNode.childIds.RemoveAt(index, extension.childHeap, keepOrder: true);
++                return index;
++            }
+         }
+         throw new InvalidOperationException($"unexpected state: child id not found. parent id: {parentId}, child id: {childId}");
+     }

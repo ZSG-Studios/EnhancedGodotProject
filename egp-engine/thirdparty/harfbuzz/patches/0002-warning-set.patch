@@ -1,0 +1,12 @@
+diff --git a/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh b/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh
+index c9c85fc24..b7606b932 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh
++++ b/thirdparty/harfbuzz/src/hb-ot-cmap-table.hh
+@@ -1294,6 +1294,7 @@ struct VariationSelectorRecord
+     return GLYPH_VARIANT_NOT_FOUND;
+   }
+ 
++  VariationSelectorRecord () = default;
+   VariationSelectorRecord(const VariationSelectorRecord& other)
+   {
+     *this = other;

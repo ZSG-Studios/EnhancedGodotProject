@@ -1,0 +1,48 @@
+# GDE native xmake graph
+
+Use the matching EGP 4.8 Mono/.NET 11 cohort (private SDK 11.0.101/runtime 11.0.1, net11.0) on Windows x64 or Linux x86_64. Visible editor/game runs select `--rendering-method forward_plus --rendering-driver vulkan`; headless CPU fixtures select `--headless --rendering-method dummy --rendering-driver dummy`. GDScript and macOS/Metal are outside the supported runtime contract.
+
+The workspace root includes `egp-gde/xmake.lua`. Each first-party module owns a small `xmake.lua`; common EGP-CPP generation, native compilation, documentation generation and scratch installation are in this directory. These targets do not invoke first-party CMake or SCons. Vendor targets are supplied by the dependency lane and retain their own native build systems in disposable copies.
+
+Run all compilation and headless/CPU/import/network tests on the build host: Windows targets on native Windows, Linux targets on Linux. Physical GPU checks run only on the designated GPU host for each platform, using immutable qualified artifacts and assigned guards. Preserve active runs and loaded binaries. New server builds use all 32 logical CPUs and OS-available RAM without application caps or memory-based throttling.
+
+Configure using the isolated xmake executable selected by the workspace bootstrap. Set XMAKE_CONFIGDIR and XMAKE_GLOBALDIR beneath `.egp-data/cache/xmake`. Select an explicit matching `--egp_editor=<binary>` for engineering verification, or omit it to consume the matching `egp-editor` bundle. `--egp_api=<engine-only dump>` accepts an existing matching EGP 4.8 dump. API generation caches against the editor SHA-256, not a hardcoded artifact path.
+
+In the assigned Linux workspace on the build host, use `xmake f -p linux -a x86_64 -m debug --egp_graphics=vulkan -o <workspace>/.egp-data/build/xmake --egp_install_prefix=<workspace>/.egp-data/tests/xmake/addons-project`, then `xmake build -j32 egp-addon-opus`. Native graph outputs and generated bindings live beneath `.egp-data/build/xmake/<plat>/<arch>/<mode>/gde`. Select release explicitly for release ABI/manifest names. Windows requires its native compiler/SDK; Windows/Linux require separate qualified cohorts; macOS is unsupported.
+
+Targets:
+
+- `egp-cpp-generate`, `egp-cpp`: content-tracked API/profile/interface generators and direct native EGP-CPP static compilation.
+- `egp-addon-<module>`: opus, limboai, litenet, friflo-ecs, joltln-compat, friflo-ln-compat, glaze, fastnoise2. JoltLN stages authored C# sources; Friflo-LiteNet depends on the managed lane.
+- `egp-base-native`: required native libraries and JoltLN source staging.
+- `egp-base`: required native plus managed packaging. It must fail if any managed provenance or dependency prerequisite is unmet.
+- `egp-addons-all`: base plus all optional addon targets. Unsupported platform/missing exact inputs must fail; this is not a best-effort aggregate.
+- `egp-addon-bindings`: depends on base native addons, dumps the selected installed addon set in a scratch copy and builds/runs the C# wrapper generator with outputs beneath `.egp-data`. This target does not modify the live production project.
+
+The shared default install project is `.egp-data/build/xmake/<plat>/<arch>/<mode>/install/project`, resolved by coordinator-owned `egp-tools/xmake/layout.lua`. Native, managed, and binding targets use that same project. Explicit `egp_install_prefix` values retain their previous semantics. A single `egp-gde-shared` prerequisite stages `GdeObject.cs`; module installers only validate it and stage their own sources. The shared install prefix is a project directory receiving `addons/gde_<name>`. Migration staging rejects prefixes outside this workspace's `.egp-data`. Friflo native host compilation is separate from verified managed payload packaging; native success alone is not a complete ECS addon. Required source cleanliness, hashes and package checks stay in the managed lane.
+
+Generators run at build time and preserve unchanged output bytes/mtimes. EGP-CPP uses a union of the authored module build profiles and stable compilation shards, allowing generated source counts to change without configuration-time editor execution. The receipt hashes the actual API, Python generators, interface definition and profiles. No generated source belongs in the EGP-CPP checkout.
+
+First-party legacy orchestration is retired under the bounded coordinator removal checkpoint. Unmodified vendor CMake stays behind dependency adapters; generic Python generators and .NET product interfaces remain. Use the workspace README and recorded artifact receipts to select the supported caller/platform contract.
+
+## Generated-data roots and optional fixtures
+
+`egp_generated_root` selects an absolute `.egp-data` directory under an authorized isolated builder. Authored source/helper/vendor identities stay at the source workspace. The shared coordinator `layout.generated_root` validates the selection; the GDE load rule applies that validation before callbacks. Target libraries, objects, dependency files, generated API/docs/headers, scratch installs, binding caches and receipts use the selection. Python helpers independently accept `--data-root`; omitted values retain `<workspace>/.egp-data`. `layout.install_prefix(workspace,plat,arch,mode,explicit,generated_override)` uses the sixth argument for this selection and rejects prefixes escaping it. The override does not authorize writing to live game checkouts.
+
+`egp-fastnoise2-check` builds/runs the existing standalone deterministic native fixture through `egp-test-fastnoise2`, consuming all qualified transitive vendor outputs. Both x64/x86_64 map to canonical x86_64 runtime manifest keys. Linux syntax/staging checks cannot certify Windows compilation or execution.
+
+## Prebuilt public binding consumer
+
+For an already qualified native/editor/SDK/csgen cohort, configure both `egp_bindings_prebuilt_inputs` (an absolute typed manifest path) and `egp_bindings_prebuilt_inputs_sha256` (its accepted lowercase SHA256), alongside the matching mode/platform/arch/precision/install-prefix options. Then use the ordinary public `xmake build -j32 egp-addon-bindings`. The explicit prebuilt route has no producer/installer dependencies; `--shallow` is not a substitute for it. With the options unset, normal native/csgen production dependencies remain unchanged and use their ordinary writable output prefix.
+
+The manifest schema is `egp-bindings-prebuilt-inputs-1`. It binds the configured prefix/mode/ABI, editor plus adjacent managed runtime, engine-only API with the actual matching editor/API receipt, complete adjacent csgen output closure and exact native install-receipt inventory. Each file record has an absolute `path` and pinned `sha256`. The [validator source](bindings_prebuilt.py) defines the exact required fields and runtime assets. Use existing qualified producer handoffs; missing or mismatched inputs fail before the callback with no fallback rebuild or fabricated provenance.
+
+The entire prebuilt installed prefix may remain 0444. Selected-mode descriptor projection happens only in owned scratch; the new generated C# file is `<data-root>/build/xmake/<plat>/<arch>/<mode>/bindings/prebuilt/<manifest-sha256>/GdeGenerated.cs`. Cache/receipt identity includes the selected inputs and helper/manifest bytes. Actual API collection validates the engine-only view while preserving the full extension API for csgen. No source-prefix chmod, fake Debug alias or manually filtered input API is required. Runtime and cleanup acceptance belongs to the actual qualified consumer invocation, not this documentation update.
+
+## Profile-isolated CPP consumers
+
+`egp-cpp-tutorial` produces `egp-cpp-tutorial-api`, a direct static EGP-CPP build with Sprite2D, Engine, OS and SceneTree plus generator-required parents/helpers. `egp-cpp-tests` compiles/links the integration fixture via `egp-cpp-tests-api` and `egp-cpp-test-extension`; it does not execute the GDScript suite. These explicit consumers require `egp_editor` pointing at a verified matching editor/SDK bundle, or an explicit matching `egp_api`; they do not build SDK/native targets implicitly.
+
+Outputs live at `<data>/build/xmake/<plat>/<arch>/<mode>/gde/cpp-profiles/<tutorial|tests>/<content-key>`. The key covers profile, actual editor/API bytes, ABI configuration, CPP native sources/headers and generator/build-helper identities. Each target publishes `egp.cpp.profile.plan` at load and `egp.cpp.profile` after a successful build, with archive, generated, generated_include, source_include, key and receipt. Normal xmake consumers can depend directly on the static producer and inherit public includes/defines/archive linkage. External tutorial consumers need source_include and generated_include, C++17, single precision, THREADS_ENABLED/GDEXTENSION/HOT_RELOAD_ENABLED, DEBUG_ENABLED for debug, and platform defines (LINUX_ENABLED/UNIX_ENABLED or WINDOWS_ENABLED); use PIC on Linux and MT CRT on Windows. Worker6's `egp_example_cpp_generated` option takes `generated` (which contains gen/include), not generated_include itself.
+
+The existing test profile's MultiplayerAPI/MultiplayerPeer entries are optional only when absent from the actual matching API. The fixture detects their generated headers with __has_include and guards only its RPC setup/state/methods/registration. Both available classes preserve the original guarded source behavior. No networking code is added to the engine; missing other required profile classes fails. Only the single-precision Windows/Linux contract is qualified; each platform has its own compile gate and macOS is outside support. Profile receipts record class availability/exclusions; runtime execution remains explicitly false.

@@ -1,0 +1,59 @@
+diff --git a/thirdparty/zlib/deflate.c b/thirdparty/zlib/deflate.c
+index 1e585aa..61c3446 100644
+--- a/thirdparty/zlib/deflate.c
++++ b/thirdparty/zlib/deflate.c
+@@ -50,6 +50,7 @@
+ /* @(#) $Id$ */
+ 
+ #include "deflate.h"
++#include <limits.h> /* EGP: UINT_MAX for the 64K test in fill_window() */
+ 
+ const char deflate_copyright[] =
+    " deflate 1.4 Copyright 1995-2026 Jean-loup Gailly and Mark Adler ";
+@@ -260,14 +261,10 @@ local void fill_window(deflate_state *s) {
+         more = (unsigned)(s->window_size -(ulg)s->lookahead -(ulg)s->strstart);
+ 
+         /* Deal with !@#$% 64K limit: */
+-#ifdef _MSC_VER
+-#pragma warning(push)
+-#pragma warning(disable: 4127)
+-#endif
+-        if (sizeof(int) <= 2) {
+-#ifdef _MSC_VER
+-#pragma warning(pop)
+-#endif
++        /* EGP: tested by the preprocessor, which gives the same answer as sizeof(int) <= 2 without a
++         * constant condition for MSVC's C4127. */
++#if UINT_MAX <= 0xffffU
++        {
+             if (more == 0 && s->strstart == 0 && s->lookahead == 0) {
+                 more = wsize;
+ 
+@@ -278,6 +275,7 @@ local void fill_window(deflate_state *s) {
+                 more--;
+             }
+         }
++#endif
+ 
+         /* If the window is almost full and there is insufficient lookahead,
+          * move the upper half to the lower one to make room in the upper half.
+diff --git a/thirdparty/zlib/gzguts.h b/thirdparty/zlib/gzguts.h
+index df4b0d6..7d7ba1d 100644
+--- a/thirdparty/zlib/gzguts.h
++++ b/thirdparty/zlib/gzguts.h
+@@ -21,12 +21,9 @@
+ #  ifndef WIN32_LEAN_AND_MEAN
+ #    define WIN32_LEAN_AND_MEAN
+ #  endif
+-#  ifndef _CRT_SECURE_NO_WARNINGS
+-#    define _CRT_SECURE_NO_WARNINGS
+-#  endif
+-#  ifndef _CRT_NONSTDC_NO_DEPRECATE
+-#    define _CRT_NONSTDC_NO_DEPRECATE
+-#  endif
++/* EGP: _CRT_SECURE_NO_WARNINGS and _CRT_NONSTDC_NO_DEPRECATE are not defined. The CRT calls they
++   covered (open, read, write, close, strerror, vsnprintf) are in the gz*.c files, which EGP does
++   not vendor; zutil.c, the one EGP source that includes this header, calls none of them. */
+ #endif
+ 
+ #include <stdio.h>

@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Godot;
+using GodotTools.BuildLogger;
+using GodotTools.Internals;
+using GodotTools.Utils;
+using Directory = GodotTools.Utils.Directory;
+
+namespace GodotTools.Build
+{
+    public static class BuildSystem
+    {
+        private static Process LaunchBuild(BuildInfo buildInfo, Action<string?>? stdOutHandler,
+            Action<string?>? stdErrHandler)
+        {
+            var editorSettings = EditorInterface.Singleton.GetEditorSettings();
+
+            var startInfo = DotNetFinder.CreateSdkProcessStartInfo();
+
+            BuildArguments(buildInfo, startInfo.ArgumentList, editorSettings);
+            NuGetPackagePolicy.ProtectRestoreArguments(startInfo);
+
+            string launchMessage = startInfo.GetCommandLineDisplay(new StringBuilder("Running: ")).ToString();
+            stdOutHandler?.Invoke(launchMessage);
+            if (Godot.OS.IsStdOutVerbose())
+                Console.WriteLine(launchMessage);
+
+            startInfo.RedirectStandardOutput = true;
+            startInfo.RedirectStandardError = true;
+            startInfo.UseShellExecute = false;
+            startInfo.CreateNoWindow = true;
+            startInfo.EnvironmentVariables["DOTNET_CLI_UI_LANGUAGE"]
+                = ((string)EditorInterface.Singleton.GetEditorLanguage()).Replace('_', '-');
+
+            if (OperatingSystem.IsWindows())
+            {
+                startInfo.StandardOutputEncoding = Encoding.UTF8;
+                startInfo.StandardErrorEncoding = Encoding.UTF8;
+            }
+
+            // Needed when running from Developer Command Prompt for VS
+            RemovePlatformVariable(startInfo.EnvironmentVariables);
+
+            var process = new Process { StartInfo = startInfo };
+
+            if (stdOutHandler != null)
+                process.OutputDataReceived += (_, e) => stdOutHandler.Invoke(e.Data);
+            if (stdErrHandler != null)
+                process.ErrorDataReceived += (_, e) => stdErrHandler.Invoke(e.Data);
+
+            process.Start();
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            return process;
+        }
+
+        public static int Build(BuildInfo buildInfo, Action<string?>? stdOutHandler, Action<string?>? stdErrHandler)
+        {
+            using (var process = LaunchBuild(buildInfo, stdOutHandler, stdErrHandler))
+            {
+                process.WaitForExit();
+
+                return process.ExitCode;
+            }
+        }
+
+        public static async Task<int> BuildAsync(BuildInfo buildInfo, Action<string?>? stdOutHandler,
+            Action<string?>? stdErrHandler)
+        {
+            using (var process = LaunchBuild(buildInfo, stdOutHandler, stdErrHandler))
+            {
+                await process.WaitForExitAsync();
+
+                return process.ExitCode;
+            }
+        }
+
+        private static Process LaunchPublish(BuildInfo buildInfo, Action<string?>? stdOutHandler,
+            Action<string?>? stdErrHandler)
+        {
+            var editorSettings = EditorInterface.Singleton.GetEditorSettings();
+
+            var startInfo = DotNetFinder.CreateSdkProcessStartInfo();
+
+            BuildPublishArguments(buildInfo, startInfo.ArgumentList, editorSettings);
+            NuGetPackagePolicy.ProtectRestoreArguments(startInfo);
+
+            string launchMessage = startInfo.GetCommandLineDisplay(new StringBuilder("Running: ")).ToString();
+            stdOutHandler?.Invoke(launchMessage);
+            if (Godot.OS.IsStdOutVerbose())
+                Console.WriteLine(launchMessage);
+
+            startInfo.RedirectStandardOutput = true;
+            startInfo.RedirectStandardError = true;
+            startInfo.UseShellExecute = false;
+            startInfo.EnvironmentVariables["DOTNET_CLI_UI_LANGUAGE"]
+                = ((string)EditorInterface.Singleton.GetEditorLanguage()).Replace('_', '-');
+
+            if (OperatingSystem.IsWindows())
+            {
+                startInfo.StandardOutputEncoding = Encoding.UTF8;
+                startInfo.StandardErrorEncoding = Encoding.UTF8;
+            }
+
+            // Needed when running from Developer Command Prompt for VS
+            RemovePlatformVariable(startInfo.EnvironmentVariables);
+
+            var process = new Process { StartInfo = startInfo };
+
+            if (stdOutHandler != null)
+                process.OutputDataReceived += (_, e) => stdOutHandler.Invoke(e.Data);
+            if (stdErrHandler != null)
+                process.ErrorDataReceived += (_, e) => stdErrHandler.Invoke(e.Data);
+
+            process.Start();
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            return process;
+        }
+
+        public static int Publish(BuildInfo buildInfo, Action<string?>? stdOutHandler, Action<string?>? stdErrHandler)
+        {
+            using (var process = LaunchPublish(buildInfo, stdOutHandler, stdErrHandler))
+            {
+                process.WaitForExit();
+
+                return process.ExitCode;
+            }
+        }
+
+        private static void BuildArguments(BuildInfo buildInfo, Collection<string> arguments,
+            EditorSettings editorSettings)
+        {
+            // `dotnet clean` / `dotnet build` commands
+            arguments.Add(buildInfo.OnlyClean ? "clean" : "build");
+
+            // C# Project
+            string projectPath = buildInfo.Project;
+            if (OperatingSystem.IsWindows())
+            {
+                // On Windows, when using a network share path, the path may start with "//"
+                // which MSBuild will treat like a switch. Convert to "\\" to make it an absolute path.
+                if (projectPath.StartsWith("//"))
+                {
+                    projectPath = "\\\\" + projectPath.Substring(2);
+                }
+            }
+            arguments.Add(projectPath);
+
+            // `dotnet clean` doesn't recognize these options
+            if (!buildInfo.OnlyClean)
+            {
+                // Restore
+                // `dotnet build` restores by default, unless requested not to
+                if (!buildInfo.Restore)
+                    arguments.Add("--no-restore");
+
+                // Incremental or rebuild
+                if (buildInfo.Rebuild)
+                    arguments.Add("--no-incremental");
+            }
+
+            // Configuration
+            arguments.Add("-c");
+            arguments.Add(buildInfo.Configuration);
+
+            // Verbosity
+            AddVerbosityArguments(buildInfo, arguments, editorSettings);
+
+            // Logger
+            AddLoggerArgument(buildInfo, arguments);
+
+            // Binary log
+            AddBinaryLogArgument(buildInfo, arguments, editorSettings);
+
+            // Custom properties
+            foreach (var customProperty in buildInfo.CustomProperties)
+            {
+                arguments.Add("-p:" + (string)customProperty);
+            }
+
+            // The exported runtime closure is .NET 11.0.1, never a different major.
+            arguments.Add("-p:TargetFramework=net11.0");
+            arguments.Add("-p:RuntimeFrameworkVersion=11.0.1");
+            arguments.Add("-p:TargetLatestRuntimePatch=false");
+            arguments.Add("-p:RollForward=LatestPatch");
+
+        }
+
+        private static void BuildPublishArguments(BuildInfo buildInfo, Collection<string> arguments,
+            EditorSettings editorSettings)
+        {
+            arguments.Add("publish"); // `dotnet publish` command
+
+            // C# Project
+            string projectPath = buildInfo.Project;
+            if (OperatingSystem.IsWindows())
+            {
+                // On Windows, when using a network share path, the path may start with "//"
+                // which MSBuild will treat like a switch. Convert to "\\" to make it an absolute path.
+                if (projectPath.StartsWith("//"))
+                {
+                    projectPath = "\\\\" + projectPath.Substring(2);
+                }
+            }
+            arguments.Add(projectPath);
+
+            // Restore
+            // `dotnet publish` restores by default, unless requested not to
+            if (!buildInfo.Restore)
+                arguments.Add("--no-restore");
+
+            // Incremental or rebuild
+            // TODO: Not supported in `dotnet publish` (https://github.com/dotnet/sdk/issues/11099)
+            // if (buildInfo.Rebuild)
+            //     arguments.Add("--no-incremental");
+
+            // Configuration
+            arguments.Add("-c");
+            arguments.Add(buildInfo.Configuration);
+
+            // Runtime Identifier
+            arguments.Add("-r");
+            arguments.Add(buildInfo.RuntimeIdentifier!);
+
+            // Self-published
+            arguments.Add("--self-contained");
+            arguments.Add("true");
+
+            // Verbosity
+            AddVerbosityArguments(buildInfo, arguments, editorSettings);
+
+            // Logger
+            AddLoggerArgument(buildInfo, arguments);
+
+            // Binary log
+            AddBinaryLogArgument(buildInfo, arguments, editorSettings);
+
+            // Custom properties
+            foreach (var customProperty in buildInfo.CustomProperties)
+            {
+                arguments.Add("-p:" + (string)customProperty);
+            }
+
+            // The exported runtime closure is .NET 11.0.1, never a different major.
+            arguments.Add("-p:TargetFramework=net11.0");
+            arguments.Add("-p:RuntimeFrameworkVersion=11.0.1");
+            arguments.Add("-p:TargetLatestRuntimePatch=false");
+            arguments.Add("-p:RollForward=LatestPatch");
+
+
+            // Publish output directory
+            if (buildInfo.PublishOutputDir != null)
+            {
+                arguments.Add("-o");
+                arguments.Add(buildInfo.PublishOutputDir);
+            }
+        }
+
+        private static void AddVerbosityArguments(BuildInfo buildInfo, Collection<string> arguments,
+            EditorSettings editorSettings)
+        {
+            var verbosityLevel =
+                editorSettings.GetSetting(GodotSharpEditor.Settings.VerbosityLevel).As<VerbosityLevelId>();
+            arguments.Add("-v");
+            arguments.Add(verbosityLevel switch
+            {
+                VerbosityLevelId.Quiet => "quiet",
+                VerbosityLevelId.Minimal => "minimal",
+                VerbosityLevelId.Detailed => "detailed",
+                VerbosityLevelId.Diagnostic => "diagnostic",
+                _ => "normal",
+            });
+
+            if ((bool)editorSettings.GetSetting(GodotSharpEditor.Settings.NoConsoleLogging))
+                arguments.Add("-noconlog");
+        }
+
+        private static void AddLoggerArgument(BuildInfo buildInfo, Collection<string> arguments)
+        {
+            string buildLoggerPath = Path.Combine(Internals.GodotSharpDirs.DataEditorToolsDir,
+                "GodotTools.BuildLogger.dll");
+
+            arguments.Add(
+                $"-l:{typeof(GodotBuildLogger).FullName},{buildLoggerPath};{buildInfo.LogsDirPath}");
+        }
+
+        private static void AddBinaryLogArgument(BuildInfo buildInfo, Collection<string> arguments,
+            EditorSettings editorSettings)
+        {
+            if (!(bool)editorSettings.GetSetting(GodotSharpEditor.Settings.CreateBinaryLog))
+                return;
+
+            arguments.Add($"-bl:{Path.Combine(buildInfo.LogsDirPath, "msbuild.binlog")}");
+            arguments.Add("-ds:False"); // Honestly never understood why -bl also switches -ds on.
+        }
+
+        private static void RemovePlatformVariable(StringDictionary environmentVariables)
+        {
+            // EnvironmentVariables is case sensitive? Seriously?
+
+            var platformEnvironmentVariables = new List<string>();
+
+            foreach (string env in environmentVariables.Keys)
+            {
+                if (env.ToUpperInvariant() == "PLATFORM")
+                    platformEnvironmentVariables.Add(env);
+            }
+
+            foreach (string env in platformEnvironmentVariables)
+                environmentVariables.Remove(env);
+        }
+
+    }
+}

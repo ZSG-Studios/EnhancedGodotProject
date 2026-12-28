@@ -278,7 +278,7 @@ class EngineRevisionTests(unittest.TestCase):
             for name, data in files.items():
                 (engine / name).parent.mkdir(parents=True, exist_ok=True)
                 (engine / name).write_bytes(data)
-            self.git(temp, 'init', '-q', str(engine))
+            self.git(temp, 'init', '-q')
             self.git(engine, 'add', '-A')
             self.git(engine, '-c', 'user.name=t', '-c', 'user.email=t@invalid', 'commit', '-q', '-m', 'fixture')
             rev = self.git(engine, 'rev-parse', 'HEAD')

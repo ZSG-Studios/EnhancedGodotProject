@@ -1,0 +1,674 @@
+diff --git a/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp b/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp
+index eb8ffeef3..6c7cc1487 100644
+--- a/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp
++++ b/thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp
+@@ -55,7 +55,8 @@ void mbedtls_zeroize_and_free(void *buf, size_t len) {
+ #if defined(MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+ int mbedtls_platform_get_entropy(uint32_t, size_t *r_estimate_bits, unsigned char *r_output, size_t p_output_size) {
+ 	ERR_FAIL_NULL_V(OS::get_singleton(), -1);
+-	Error err = OS::get_singleton()->get_entropy(r_output, p_output_size);
++	ERR_FAIL_COND_V(p_output_size > static_cast<size_t>(INT32_MAX), -1);
++	Error err = OS::get_singleton()->get_entropy(r_output, static_cast<int>(p_output_size));
+ 	ERR_FAIL_COND_V(err != OK, -1);
+ 	*r_estimate_bits = p_output_size * 8;
+ 	return 0;
+diff --git a/thirdparty/mbedtls/library/ssl_msg.c b/thirdparty/mbedtls/library/ssl_msg.c
+index 87d64788b..6719ec257 100644
+--- a/thirdparty/mbedtls/library/ssl_msg.c
++++ b/thirdparty/mbedtls/library/ssl_msg.c
+@@ -2145,7 +2145,7 @@ static int ssl_flight_append(mbedtls_ssl_context *ssl)
+     /* Copy current handshake message with headers */
+     memcpy(msg->p, ssl->out_msg, ssl->out_msglen);
+     msg->len = ssl->out_msglen;
+-    msg->type = ssl->out_msgtype;
++    msg->type = (unsigned char) ssl->out_msgtype;
+     msg->next = NULL;
+ 
+     /* Append to the current flight */
+@@ -2687,7 +2687,7 @@ int mbedtls_ssl_write_record(mbedtls_ssl_context *ssl, int force_flush)
+ 
+             memcpy(&rec.ctr[0], ssl->out_ctr, sizeof(rec.ctr));
+             mbedtls_ssl_write_version(rec.ver, ssl->conf->transport, tls_ver);
+-            rec.type = ssl->out_msgtype;
++            rec.type = (uint8_t) ssl->out_msgtype;
+ 
+ #if defined(MBEDTLS_SSL_DTLS_CONNECTION_ID)
+             /* The CID is set by mbedtls_ssl_encrypt_buf(). */
+@@ -6126,7 +6126,7 @@ void mbedtls_ssl_buffering_free(mbedtls_ssl_context *ssl)
+     ssl_free_buffered_record(ssl);
+ 
+     for (offset = 0; offset < MBEDTLS_SSL_MAX_BUFFERED_HS; offset++) {
+-        ssl_buffering_free_slot(ssl, offset);
++        ssl_buffering_free_slot(ssl, (uint8_t) offset);
+     }
+ }
+ 
+@@ -6167,7 +6167,7 @@ static void ssl_buffering_shift_slots(mbedtls_ssl_context *ssl,
+ 
+     /* Free discarded entries */
+     for (offset = 0; offset < shift; offset++) {
+-        ssl_buffering_free_slot(ssl, offset);
++        ssl_buffering_free_slot(ssl, (uint8_t) offset);
+     }
+ 
+     /* Shift remaining entries left */
+@@ -6201,7 +6201,7 @@ void mbedtls_ssl_write_version(unsigned char version[2], int transport,
+ #if defined(MBEDTLS_SSL_PROTO_DTLS)
+     if (transport == MBEDTLS_SSL_TRANSPORT_DATAGRAM) {
+         tls_version_formatted =
+-            ~(tls_version - (tls_version == 0x0302 ? 0x0202 : 0x0201));
++            (uint16_t) ~(tls_version - (tls_version == 0x0302 ? 0x0202 : 0x0201));
+     } else
+ #else
+     ((void) transport);
+diff --git a/thirdparty/mbedtls/library/ssl_tls.c b/thirdparty/mbedtls/library/ssl_tls.c
+index c2003dc3b..69fa74882 100644
+--- a/thirdparty/mbedtls/library/ssl_tls.c
++++ b/thirdparty/mbedtls/library/ssl_tls.c
+@@ -87,7 +87,7 @@ int mbedtls_ssl_conf_cid(mbedtls_ssl_config *conf,
+         return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+     }
+ 
+-    conf->ignore_unexpected_cid = ignore_other_cid;
++    conf->ignore_unexpected_cid = (uint8_t) ignore_other_cid;
+     conf->cid_len = len;
+     return 0;
+ }
+@@ -105,7 +105,7 @@ int mbedtls_ssl_set_cid(mbedtls_ssl_context *ssl,
+         return MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
+     }
+ 
+-    ssl->negotiate_cid = enable;
++    ssl->negotiate_cid = (uint8_t) enable;
+     if (enable == MBEDTLS_SSL_CID_DISABLED) {
+         MBEDTLS_SSL_DEBUG_MSG(3, ("Disable use of CID extension."));
+         return 0;
+@@ -1442,12 +1442,12 @@ int mbedtls_ssl_session_reset(mbedtls_ssl_context *ssl)
+  */
+ void mbedtls_ssl_conf_endpoint(mbedtls_ssl_config *conf, int endpoint)
+ {
+-    conf->endpoint   = endpoint;
++    conf->endpoint   = (uint8_t) endpoint;
+ }
+ 
+ void mbedtls_ssl_conf_transport(mbedtls_ssl_config *conf, int transport)
+ {
+-    conf->transport = transport;
++    conf->transport = (uint8_t) transport;
+ }
+ 
+ #if defined(MBEDTLS_SSL_DTLS_ANTI_REPLAY)
+@@ -1480,7 +1480,7 @@ void mbedtls_ssl_conf_handshake_timeout(mbedtls_ssl_config *conf,
+ 
+ void mbedtls_ssl_conf_authmode(mbedtls_ssl_config *conf, int authmode)
+ {
+-    conf->authmode   = authmode;
++    conf->authmode   = (uint8_t) authmode;
+ }
+ 
+ #if defined(MBEDTLS_X509_CRT_PARSE_C)
+@@ -1780,7 +1780,7 @@ void mbedtls_ssl_set_hs_dn_hints(mbedtls_ssl_context *ssl,
+ void mbedtls_ssl_set_hs_authmode(mbedtls_ssl_context *ssl,
+                                  int authmode)
+ {
+-    ssl->handshake->sni_authmode = authmode;
++    ssl->handshake->sni_authmode = (uint8_t) authmode;
+ }
+ #endif /* MBEDTLS_SSL_SERVER_NAME_INDICATION */
+ 
+@@ -2700,13 +2700,13 @@ int mbedtls_ssl_conf_max_frag_len(mbedtls_ssl_config *conf, unsigned char mfl_co
+ 
+ void mbedtls_ssl_conf_legacy_renegotiation(mbedtls_ssl_config *conf, int allow_legacy)
+ {
+-    conf->allow_legacy_renegotiation = allow_legacy;
++    conf->allow_legacy_renegotiation = (uint8_t) allow_legacy;
+ }
+ 
+ #if defined(MBEDTLS_SSL_RENEGOTIATION)
+ void mbedtls_ssl_conf_renegotiation(mbedtls_ssl_config *conf, int renegotiation)
+ {
+-    conf->disable_renegotiation = renegotiation;
++    conf->disable_renegotiation = (uint8_t) renegotiation;
+ }
+ 
+ void mbedtls_ssl_conf_renegotiation_enforced(mbedtls_ssl_config *conf, int max_records)
+@@ -2725,7 +2725,7 @@ void mbedtls_ssl_conf_renegotiation_period(mbedtls_ssl_config *conf,
+ #if defined(MBEDTLS_SSL_CLI_C)
+ void mbedtls_ssl_conf_session_tickets(mbedtls_ssl_config *conf, int use_tickets)
+ {
+-    conf->session_tickets = use_tickets;
++    conf->session_tickets = (uint8_t) use_tickets;
+ }
+ #endif
+ 
+@@ -8957,7 +8957,7 @@ int mbedtls_ssl_verify_certificate(mbedtls_ssl_context *ssl,
+         psa_key_type_t key_type = mbedtls_pk_get_key_type(&chain->pk);
+         psa_ecc_family_t ec_family = PSA_KEY_TYPE_ECC_GET_FAMILY(key_type);
+         size_t bits = mbedtls_pk_get_bitlen(&chain->pk);
+-        int tls_id = mbedtls_ssl_get_tls_id_from_curve_info(ec_family, bits);
++        uint16_t tls_id = mbedtls_ssl_get_tls_id_from_curve_info(ec_family, bits);
+ 
+         if (mbedtls_ssl_check_curve_tls_id(ssl, tls_id) != 0) {
+             MBEDTLS_SSL_DEBUG_MSG(1, ("bad certificate (EC key curve)"));
+diff --git a/thirdparty/mbedtls/library/ssl_tls12_server.c b/thirdparty/mbedtls/library/ssl_tls12_server.c
+index 40117a33a..5988973cd 100644
+--- a/thirdparty/mbedtls/library/ssl_tls12_server.c
++++ b/thirdparty/mbedtls/library/ssl_tls12_server.c
+@@ -3659,7 +3659,7 @@ int mbedtls_ssl_handshake_server_step(mbedtls_ssl_context *ssl)
+ 
+ void mbedtls_ssl_conf_preference_order(mbedtls_ssl_config *conf, int order)
+ {
+-    conf->respect_cli_pref = order;
++    conf->respect_cli_pref = (uint8_t) order;
+ }
+ 
+ #endif /* MBEDTLS_SSL_SRV_C && MBEDTLS_SSL_PROTO_TLS1_2 */
+diff --git a/thirdparty/mbedtls/library/ssl_tls13_client.c b/thirdparty/mbedtls/library/ssl_tls13_client.c
+index 76599f962..cbd2c31d7 100644
+--- a/thirdparty/mbedtls/library/ssl_tls13_client.c
++++ b/thirdparty/mbedtls/library/ssl_tls13_client.c
+@@ -381,7 +381,7 @@ static int ssl_tls13_parse_hrr_key_share_ext(mbedtls_ssl_context *ssl,
+ {
+ #if defined(PSA_WANT_ALG_ECDH) || defined(PSA_WANT_ALG_FFDH)
+     const unsigned char *p = buf;
+-    int selected_group;
++    uint16_t selected_group;
+     int found = 0;
+ 
+     const uint16_t *group_list = ssl->conf->group_list;
+@@ -619,7 +619,7 @@ static int ssl_tls13_write_psk_key_exchange_modes_ext(mbedtls_ssl_context *ssl,
+                                                       size_t *out_len)
+ {
+     unsigned char *p = buf;
+-    int ke_modes_len = 0;
++    unsigned char ke_modes_len = 0;
+ 
+     ((void) ke_modes_len);
+     *out_len = 0;
+@@ -3018,7 +3018,7 @@ static int ssl_tls13_postprocess_new_session_ticket(mbedtls_ssl_context *ssl,
+         return ret;
+     }
+ 
+-    session->resumption_key_len = hash_length;
++    session->resumption_key_len = (uint8_t) hash_length;
+ 
+     MBEDTLS_SSL_DEBUG_BUF(3, "Ticket-resumed PSK",
+                           session->secret,
+diff --git a/thirdparty/mbedtls/library/ssl_tls13_keys.c b/thirdparty/mbedtls/library/ssl_tls13_keys.c
+index ec15788c4..5ae6b52e8 100644
+--- a/thirdparty/mbedtls/library/ssl_tls13_keys.c
++++ b/thirdparty/mbedtls/library/ssl_tls13_keys.c
+@@ -37,8 +37,6 @@ static int local_err_translation(psa_status_t status)
+ 
+ struct mbedtls_ssl_tls13_labels_struct const mbedtls_ssl_tls13_labels =
+ {
+-    /* This seems to work in C, despite the string literal being one
+-     * character too long due to the 0-termination. */
+     MBEDTLS_SSL_TLS1_3_LABEL_LIST
+ };
+ 
+@@ -81,7 +79,8 @@ struct mbedtls_ssl_tls13_labels_struct const mbedtls_ssl_tls13_labels =
+  */
+ 
+ /* We need to tell the compiler that we meant to leave out the null character. */
+-static const char tls13_label_prefix[6] MBEDTLS_ATTRIBUTE_UNTERMINATED_STRING = "tls13 ";
++static const char tls13_label_prefix[6] MBEDTLS_ATTRIBUTE_UNTERMINATED_STRING =
++{ 't', 'l', 's', '1', '3', ' ' };
+ 
+ #define SSL_TLS1_3_KEY_SCHEDULE_HKDF_LABEL_LEN(label_len, context_len) \
+     (2                     /* expansion length           */ \
+diff --git a/thirdparty/mbedtls/library/ssl_tls13_keys.h b/thirdparty/mbedtls/library/ssl_tls13_keys.h
+index 21ac078ed..54cc885c8 100644
+--- a/thirdparty/mbedtls/library/ssl_tls13_keys.h
++++ b/thirdparty/mbedtls/library/ssl_tls13_keys.h
+@@ -40,9 +40,9 @@
+ 
+ #if defined(MBEDTLS_SSL_PROTO_TLS1_3)
+ 
+-/* We need to tell the compiler that we meant to leave out the null character. */
++/* Each label keeps its null character; MBEDTLS_SSL_TLS1_3_LBL_LEN excludes it. */
+ #define MBEDTLS_SSL_TLS1_3_LABEL(name, string)       \
+-    const unsigned char name    [sizeof(string) - 1] MBEDTLS_ATTRIBUTE_UNTERMINATED_STRING;
++    const unsigned char name    [sizeof(string)];
+ 
+ union mbedtls_ssl_tls13_labels_union {
+     MBEDTLS_SSL_TLS1_3_LABEL_LIST
+@@ -55,7 +55,7 @@ struct mbedtls_ssl_tls13_labels_struct {
+ extern const struct mbedtls_ssl_tls13_labels_struct mbedtls_ssl_tls13_labels;
+ 
+ #define MBEDTLS_SSL_TLS1_3_LBL_LEN(LABEL)  \
+-    sizeof(mbedtls_ssl_tls13_labels.LABEL)
++    (sizeof(mbedtls_ssl_tls13_labels.LABEL) - 1)
+ 
+ #define MBEDTLS_SSL_TLS1_3_LBL_WITH_LEN(LABEL)  \
+     mbedtls_ssl_tls13_labels.LABEL,              \
+diff --git a/thirdparty/mbedtls/library/ssl_tls13_server.c b/thirdparty/mbedtls/library/ssl_tls13_server.c
+index 4551a1d31..e34411b5a 100644
+--- a/thirdparty/mbedtls/library/ssl_tls13_server.c
++++ b/thirdparty/mbedtls/library/ssl_tls13_server.c
+@@ -153,7 +153,7 @@ static int ssl_tls13_parse_key_exchange_modes_ext(mbedtls_ssl_context *ssl,
+         }
+     }
+ 
+-    ssl->handshake->tls13_kex_modes = ke_modes;
++    ssl->handshake->tls13_kex_modes = (uint8_t) ke_modes;
+     return 0;
+ }
+ 
+@@ -836,7 +836,7 @@ static int ssl_tls13_parse_supported_versions_ext(mbedtls_ssl_context *ssl,
+     const unsigned char *p = buf;
+     size_t versions_len;
+     const unsigned char *versions_end;
+-    uint16_t tls_version;
++    uint16_t tls_version = 0;
+     int found_supported_version = 0;
+ 
+     MBEDTLS_SSL_CHK_BUF_READ_PTR(p, end, 1);
+@@ -1329,8 +1329,8 @@ static int ssl_tls13_parse_client_hello(mbedtls_ssl_context *ssl,
+     const unsigned char *supported_versions_data;
+     const unsigned char *supported_versions_data_end;
+     mbedtls_ssl_handshake_params *handshake = ssl->handshake;
+-    uint16_t hrr_ciphersuite_id = handshake->hello_retry_request_flag ?
+-                                  handshake->ciphersuite_info->id : 0;
++    uint16_t hrr_ciphersuite_id = (uint16_t) (handshake->hello_retry_request_flag ?
++                                             handshake->ciphersuite_info->id : 0);
+     int hrr_required = 0;
+     int no_usable_share_for_key_agreement = 0;
+ 
+@@ -3506,7 +3506,7 @@ static int ssl_tls13_prepare_new_session_ticket(mbedtls_ssl_context *ssl,
+     }
+ 
+     /* In this code the psk key length equals the length of the hash */
+-    session->resumption_key_len = hash_length;
++    session->resumption_key_len = (uint8_t) hash_length;
+     session->ciphersuite = ciphersuite_info->id;
+ 
+     /* Compute resumption key
+diff --git a/thirdparty/mbedtls/library/x509.c b/thirdparty/mbedtls/library/x509.c
+index e5bd1d1f5..1bbb1e728 100644
+--- a/thirdparty/mbedtls/library/x509.c
++++ b/thirdparty/mbedtls/library/x509.c
+@@ -812,7 +812,7 @@ int mbedtls_x509_get_ext(unsigned char **p, const unsigned char *end,
+ 
+ static char nibble_to_hex_digit(int i)
+ {
+-    return (i < 10) ? (i + '0') : (i - 10 + 'A');
++    return (char) ((i < 10) ? (i + '0') : (i - 10 + 'A'));
+ }
+ 
+ /* Return the x.y.z.... style numeric string for the given OID */
+@@ -952,7 +952,7 @@ int mbedtls_x509_dn_gets(char *buf, size_t size, const mbedtls_x509_name *dn)
+                 return MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
+             }
+             asn1_len_size = ret;
+-            if ((ret = mbedtls_asn1_write_tag(&asn1_len_p, asn1_tag_len_buf, name->val.tag)) < 0) {
++            if ((ret = mbedtls_asn1_write_tag(&asn1_len_p, asn1_tag_len_buf, (unsigned char) name->val.tag)) < 0) {
+                 return MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
+             }
+             asn1_tag_size = ret;
+diff --git a/thirdparty/mbedtls/library/x509_create.c b/thirdparty/mbedtls/library/x509_create.c
+index 92d14c851..ca57051a3 100644
+--- a/thirdparty/mbedtls/library/x509_create.c
++++ b/thirdparty/mbedtls/library/x509_create.c
+@@ -155,7 +155,7 @@ static int parse_attribute_value_string(const char *s,
+                 if (n == 0) {
+                     return MBEDTLS_ERR_X509_INVALID_NAME;
+                 }
+-                *(d++) = n;
++                *(d++) = (unsigned char) n;
+                 c++;
+             } else if (c < end && strchr(" ,=+<>#;\"\\", *c)) {
+                 *(d++) = *c;
+@@ -237,7 +237,7 @@ static int parse_attribute_value_hex_der_encoded(const char *s,
+         if (c < 0) {
+             goto error;
+         }
+-        der[i] = c;
++        der[i] = (unsigned char) c;
+     }
+ 
+     /* Step 3: decode the DER. */
+@@ -575,7 +575,7 @@ int mbedtls_x509_set_extension(mbedtls_asn1_named_data **head, const char *oid,
+         return MBEDTLS_ERR_X509_ALLOC_FAILED;
+     }
+ 
+-    cur->val.p[0] = critical;
++    cur->val.p[0] = (unsigned char) critical;
+     memcpy(cur->val.p + 1, val, val_len);
+ 
+     return 0;
+diff --git a/thirdparty/mbedtls/library/x509write.c b/thirdparty/mbedtls/library/x509write.c
+index c038bdfcd..972e6357e 100644
+--- a/thirdparty/mbedtls/library/x509write.c
++++ b/thirdparty/mbedtls/library/x509write.c
+@@ -115,7 +115,7 @@ int mbedtls_x509_write_set_san_common(mbedtls_asn1_named_data **extensions,
+                 MBEDTLS_ASN1_CHK_CLEANUP_ADD(single_san_len,
+                                              mbedtls_asn1_write_tag(
+                                                  &p, buf,
+-                                                 MBEDTLS_ASN1_CONTEXT_SPECIFIC | cur->node.type));
++                                                 (unsigned char) (MBEDTLS_ASN1_CONTEXT_SPECIFIC | cur->node.type)));
+             }
+             break;
+             case MBEDTLS_X509_SAN_DIRECTORY_NAME:
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/core/psa_crypto.c b/thirdparty/mbedtls/tf-psa-crypto/core/psa_crypto.c
+index cedba758b..d4b661df1 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/core/psa_crypto.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/core/psa_crypto.c
+@@ -1806,7 +1806,7 @@ static psa_status_t psa_start_key_creation(
+     }
+ 
+     int key_is_volatile = PSA_KEY_LIFETIME_IS_VOLATILE(attributes->lifetime);
+-    psa_key_id_t volatile_key_id;
++    psa_key_id_t volatile_key_id = PSA_KEY_ID_NULL;
+ 
+ #if defined(MBEDTLS_THREADING_C)
+     PSA_THREADING_CHK_RET(mbedtls_mutex_lock(
+@@ -2682,7 +2682,7 @@ static psa_status_t psa_mac_finalize_alg_and_key_validation(
+     }
+ 
+     /* Get the output length for the algorithm and key combination */
+-    *mac_size = PSA_MAC_LENGTH(key_type, key_bits, alg);
++    *mac_size = (uint8_t) PSA_MAC_LENGTH(key_type, key_bits, alg);
+ 
+     if (*mac_size < 4) {
+         /* A very short MAC is too short for security since it can be
+@@ -5092,7 +5092,7 @@ exit:
+ 
+ static psa_status_t psa_validate_tag_length(psa_algorithm_t alg)
+ {
+-    const uint8_t tag_len = PSA_ALG_AEAD_GET_TAG_LENGTH(alg);
++    const uint8_t tag_len = (uint8_t) PSA_ALG_AEAD_GET_TAG_LENGTH(alg);
+ 
+     switch (PSA_ALG_AEAD_WITH_SHORTENED_TAG(alg, 0)) {
+ #if defined(PSA_WANT_ALG_CCM)
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aes.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aes.c
+index 977bac48d..66238a6bc 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aes.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aes.c
+@@ -557,8 +557,9 @@ mbedtls_aes_implementation mbedtls_aes_get_implementation(void)
+ 
+ #if !defined(MBEDTLS_AES_USE_HARDWARE_ONLY)
+     return MBEDTLS_AES_IMP_SOFTWARE;
+-#endif
++#else
+     return MBEDTLS_AES_IMP_UNKNOWN;
++#endif
+ }
+ 
+ #if defined(MBEDTLS_CIPHER_MODE_XTS)
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aria.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aria.c
+index da56de7b9..de0d8446c 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aria.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/aria.c
+@@ -377,7 +377,7 @@ int mbedtls_aria_setkey_enc(mbedtls_aria_context *ctx,
+     }
+ 
+     i = (keybits - 128) >> 6;               // index: 0, 1, 2
+-    ctx->nr = 12 + 2 * i;                   // no. rounds: 12, 14, 16
++    ctx->nr = (unsigned char) (12 + 2 * i); // no. rounds: 12, 14, 16
+ 
+     aria_fo_xor(w[1], w[0], rc[i], w[1]);   // W1 = FO(W0, CK1) ^ KR
+     i = i < 2 ? i + 1 : 0;
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/bignum.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/bignum.c
+index 385fec823..69f9226e8 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/bignum.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/bignum.c
+@@ -151,7 +151,7 @@ int mbedtls_mpi_safe_cond_swap(mbedtls_mpi *X,
+                                unsigned char swap)
+ {
+     int ret = 0;
+-    int s;
++    signed short s;
+ 
+     if (X == Y) {
+         return 0;
+@@ -1118,7 +1118,8 @@ static int add_sub_mpi(mbedtls_mpi *X,
+                        const mbedtls_mpi *A, const mbedtls_mpi *B,
+                        int flip_B)
+ {
+-    int ret, s;
++    int ret;
++    signed short s;
+ 
+     s = A->s;
+     if (A->s * B->s * flip_B < 0) {
+@@ -1128,11 +1129,11 @@ static int add_sub_mpi(mbedtls_mpi *X,
+             /* If |A| = |B|, the result is 0 and we must set the sign bit
+              * to +1 regardless of which of A or B was negative. Otherwise,
+              * since |A| > |B|, the sign is the sign of A. */
+-            X->s = cmp == 0 ? 1 : s;
++            X->s = (signed short) (cmp == 0 ? 1 : s);
+         } else {
+             MBEDTLS_MPI_CHK(mbedtls_mpi_sub_abs(X, B, A));
+             /* Since |A| < |B|, the sign is the opposite of A. */
+-            X->s = -s;
++            X->s = (signed short) -s;
+         }
+     } else {
+         MBEDTLS_MPI_CHK(mbedtls_mpi_add_abs(X, A, B));
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ccm.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ccm.c
+index 742513c68..66c216eef 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ccm.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ccm.c
+@@ -242,7 +242,7 @@ int mbedtls_ccm_starts(mbedtls_ccm_context *ctx,
+      * 2 .. 0   q - 1
+      */
+     memset(ctx->ctr, 0, 16);
+-    ctx->ctr[0] = ctx->q - 1;
++    ctx->ctr[0] = (unsigned char) (ctx->q - 1);
+     memcpy(ctx->ctr + 1, iv, iv_len);
+     memset(ctx->ctr + 1 + iv_len, 0, ctx->q);
+     ctx->ctr[15] = 1;
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/chacha20.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/chacha20.c
+index 97dc0c2e8..c9288f5f1 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/chacha20.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/chacha20.c
+@@ -164,7 +164,10 @@ int mbedtls_chacha20_setkey(mbedtls_chacha20_context *ctx,
+ {
+     /* ChaCha20 constants - the string "expand 32-byte k" */
+     static const char EXPAND_32_BYTE_K[16]
+-    MBEDTLS_ATTRIBUTE_UNTERMINATED_STRING = "expand 32-byte k";
++    MBEDTLS_ATTRIBUTE_UNTERMINATED_STRING = {
++        'e', 'x', 'p', 'a', 'n', 'd', ' ', '3',
++        '2', '-', 'b', 'y', 't', 'e', ' ', 'k'
++    };
+     if (MBEDTLS_IS_BIG_ENDIAN) {
+         ctx->state[0] = MBEDTLS_GET_UINT32_LE(EXPAND_32_BYTE_K, 0);
+         ctx->state[1] = MBEDTLS_GET_UINT32_LE(EXPAND_32_BYTE_K, 4);
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/cipher.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/cipher.c
+index f7e028451..ade89542d 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/cipher.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/cipher.c
+@@ -117,7 +117,7 @@ const mbedtls_cipher_info_t *mbedtls_cipher_info_from_values(
+     for (def = mbedtls_cipher_definitions; def->info != NULL; def++) {
+         if (mbedtls_cipher_get_base(def->info)->cipher == cipher_id &&
+             mbedtls_cipher_info_get_key_bitlen(def->info) == (unsigned) key_bitlen &&
+-            def->info->mode == mode) {
++            mbedtls_cipher_info_get_mode(def->info) == mode) {
+             return def->info;
+         }
+     }
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c
+index b359df73d..16a5c99e3 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c
+@@ -207,7 +207,7 @@ static int block_cipher_df(unsigned char *output,
+     buf_len = MBEDTLS_CTR_DRBG_BLOCKSIZE + 8 + data_len + 1;
+ 
+     for (i = 0; i < MBEDTLS_CTR_DRBG_KEYSIZE; i++) {
+-        key[i] = i;
++        key[i] = (unsigned char) i;
+     }
+ 
+ #if defined(MBEDTLS_CTR_DRBG_USE_PSA_CRYPTO)
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecdsa.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecdsa.c
+index 5dca90695..6789da9d1 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecdsa.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecdsa.c
+@@ -256,6 +256,7 @@ MBEDTLS_STATIC_TESTABLE int mbedtls_ecdsa_compute_s(const mbedtls_mpi *N,
+ {
+     int ret = MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
+     const size_t limbs = N->n;
++    const size_t scratch_limbs = (3 + 5) * limbs;
+ 
+     mbedtls_mpi_uint *scratch = NULL;
+     mbedtls_mpi mont_r2;
+@@ -280,7 +281,6 @@ MBEDTLS_STATIC_TESTABLE int mbedtls_ecdsa_compute_s(const mbedtls_mpi *N,
+ 
+     /* Get room for 3 temporaries (r_mont, d_mont, inv_k_mont),
+      * plus the workspace for modular inversion (5 * limbs). */
+-    size_t scratch_limbs = (3 + 5) * limbs;
+     scratch = mbedtls_calloc(scratch_limbs, sizeof(*scratch));
+     if (scratch == NULL) {
+         ret = MBEDTLS_ERR_MPI_ALLOC_FAILED;
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecjpake.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecjpake.c
+index ad1baefd5..d2c98e1c4 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecjpake.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecjpake.c
+@@ -635,7 +635,7 @@ static int ecjpake_mul_secret(mbedtls_mpi *R, int sign,
+ 
+     /* R = sign * X * b mod N */
+     MBEDTLS_MPI_CHK(mbedtls_mpi_mul_mpi(R, X, &b));
+-    R->s *= sign;
++    R->s = (signed short) (R->s * sign);
+     MBEDTLS_MPI_CHK(mbedtls_mpi_mod_mpi(R, R, N));
+ 
+ cleanup:
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecp.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecp.c
+index 929f04798..a1cacff3d 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecp.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/ecp.c
+@@ -703,7 +703,7 @@ int mbedtls_ecp_point_write_binary(const mbedtls_ecp_group *grp,
+                 return MBEDTLS_ERR_ECP_BUFFER_TOO_SMALL;
+             }
+ 
+-            buf[0] = 0x02 + mbedtls_mpi_get_bit(&P->Y, 0);
++            buf[0] = (unsigned char) (0x02 + mbedtls_mpi_get_bit(&P->Y, 0));
+             MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary(&P->X, buf + 1, plen));
+         }
+     }
+@@ -2437,7 +2437,7 @@ static int ecp_mul_mxz(mbedtls_ecp_group *grp, mbedtls_ecp_point *R,
+     /* Loop invariant: R = result so far, RP = R + P */
+     i = grp->nbits + 1; /* one past the (zero-based) required msb for private keys */
+     while (i-- > 0) {
+-        b = mbedtls_mpi_get_bit(m, i);
++        b = (unsigned char) mbedtls_mpi_get_bit(m, i);
+         /*
+          *  if (b) R = 2R + P else R = 2R,
+          * which is:
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c
+index aafcbc099..12a1217d3 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/gcm.c
+@@ -426,7 +426,7 @@ int mbedtls_gcm_starts(mbedtls_gcm_context *ctx,
+     memset(ctx->y, 0x00, sizeof(ctx->y));
+     memset(ctx->buf, 0x00, sizeof(ctx->buf));
+ 
+-    ctx->mode = mode;
++    ctx->mode = (unsigned char) mode;
+     ctx->len = 0;
+     ctx->add_len = 0;
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/psa_crypto_aead.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/psa_crypto_aead.c
+index ca1982647..c2f76c12d 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/psa_crypto_aead.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/psa_crypto_aead.c
+@@ -109,7 +109,7 @@ static psa_status_t psa_aead_setup(
+ 
+     operation->key_type = psa_get_key_type(attributes);
+ 
+-    operation->tag_length = PSA_ALG_AEAD_GET_TAG_LENGTH(alg);
++    operation->tag_length = (uint8_t) PSA_ALG_AEAD_GET_TAG_LENGTH(alg);
+ 
+     return PSA_SUCCESS;
+ }
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/rsa.c b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/rsa.c
+index 88df5248a..86702fc12 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/rsa.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/src/rsa.c
+@@ -2553,7 +2553,7 @@ static int myrand(void *rng_state, unsigned char *output, size_t len)
+     }
+ 
+     for (i = 0; i < len; ++i) {
+-        output[i] = rand();
++        output[i] = (unsigned char) rand();
+     }
+ #else
+     if (rng_state != NULL) {
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/extras/lmots.c b/thirdparty/mbedtls/tf-psa-crypto/extras/lmots.c
+index b20c91778..61e821041 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/extras/lmots.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/extras/lmots.c
+@@ -90,7 +90,7 @@ static unsigned short lmots_checksum_calculate(const mbedtls_lmots_parameters_t
+         sum += DIGIT_MAX_VALUE - digest[idx];
+     }
+ 
+-    return sum;
++    return (unsigned short) sum;
+ }
+ 
+ /* Create the string of digest digits (in the base determined by the Winternitz
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/extras/nist_kw.c b/thirdparty/mbedtls/tf-psa-crypto/extras/nist_kw.c
+index 0a56fdadd..e0ac86d72 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/extras/nist_kw.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/extras/nist_kw.c
+@@ -85,7 +85,7 @@ psa_status_t mbedtls_nist_kw_wrap(mbedtls_svc_key_id_t key,
+                                   unsigned char *output, size_t output_size, size_t *output_length)
+ {
+     psa_status_t ret = 0;
+-    size_t semiblocks = 0, s, olen, padlen = 0, update_output_length, finish_output_length;
++    size_t semiblocks = 0, s, olen = 0, padlen = 0, update_output_length, finish_output_length;
+     uint64_t t = 0;
+     unsigned char outbuff[KW_SEMIBLOCK_LENGTH * 2];
+     unsigned char inbuff[KW_SEMIBLOCK_LENGTH * 2];
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1parse.c b/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1parse.c
+index 8d0ccee43..5d6ff2577 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1parse.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1parse.c
+@@ -373,7 +373,7 @@ int mbedtls_asn1_get_sequence_of(unsigned char **p,
+     asn1_get_sequence_of_cb_ctx_t cb_ctx = { tag, cur };
+     memset(cur, 0, sizeof(mbedtls_asn1_sequence));
+     return mbedtls_asn1_traverse_sequence_of(
+-        p, end, 0xFF, tag, 0, 0,
++        p, end, 0xFF, (unsigned char) tag, 0, 0,
+         asn1_get_sequence_of_cb, &cb_ctx);
+ }
+ 
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1write.c b/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1write.c
+index b296fea16..b44251a4d 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1write.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/utilities/asn1write.c
+@@ -158,7 +158,7 @@ int mbedtls_asn1_write_bool(unsigned char **p, const unsigned char *start, int b
+     return mbedtls_asn1_write_len_and_tag(p, start, len, MBEDTLS_ASN1_BOOLEAN);
+ }
+ 
+-static int asn1_write_tagged_int(unsigned char **p, const unsigned char *start, int val, int tag)
++static int asn1_write_tagged_int(unsigned char **p, const unsigned char *start, int val, unsigned char tag)
+ {
+     size_t len = 0;
+ 
+@@ -202,7 +202,7 @@ int mbedtls_asn1_write_tagged_string(unsigned char **p, const unsigned char *sta
+                                                             (const unsigned char *) text,
+                                                             text_len));
+ 
+-    return mbedtls_asn1_write_len_and_tag(p, start, len, tag);
++    return mbedtls_asn1_write_len_and_tag(p, start, len, (unsigned char) tag);
+ }
+ 
+ int mbedtls_asn1_write_utf8_string(unsigned char **p, const unsigned char *start,
+diff --git a/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time.c b/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time.c
+index 0169ecdc5..ae953c1c3 100644
+--- a/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time.c
++++ b/thirdparty/mbedtls/tf-psa-crypto/utilities/constant_time.c
+@@ -158,9 +158,9 @@ void mbedtls_ct_memmove_left(void *start, size_t total, size_t offset)
+         for (size_t n = 0; n < total - 1; n++) {
+             unsigned char current = buf[n];
+             unsigned char next    = buf[n+1];
+-            buf[n] = mbedtls_ct_uint_if(no_op, current, next);
++            buf[n] = (unsigned char) mbedtls_ct_uint_if(no_op, current, next);
+         }
+-        buf[total-1] = mbedtls_ct_uint_if_else_0(no_op, buf[total-1]);
++        buf[total-1] = (unsigned char) mbedtls_ct_uint_if_else_0(no_op, buf[total-1]);
+     }
+ }
+ 

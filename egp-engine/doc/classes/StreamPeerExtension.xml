@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="StreamPeerExtension" inherits="StreamPeer" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Base class for implementing a custom [StreamPeer] in a GDExtension.
+	</brief_description>
+	<description>
+		Extend this class to provide a custom stream-based transport. The engine forwards the low-level [StreamPeer] operations to the virtual methods below, and builds all the higher-level methods, such as [method StreamPeer.get_data], [method StreamPeer.put_data] and the typed getters and setters, on top of them.
+		The data methods exchange raw native memory pointers, so they can only be implemented from a GDExtension. If one of them is not implemented, the corresponding operation prints a warning once and fails with [constant FAILED].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_get_available_bytes" qualifiers="virtual required const">
+			<return type="int" />
+			<description>
+				Called to implement [method StreamPeer.get_available_bytes]. Must return the number of bytes that can currently be read without blocking.
+			</description>
+		</method>
+		<method name="_get_data" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="r_buffer" type="uint8_t*" />
+			<param index="1" name="r_bytes" type="int" />
+			<param index="2" name="r_received" type="int32_t*" />
+			<description>
+				Called to implement [method StreamPeer.get_data] and the typed getters. The implementation must write exactly [param r_bytes] bytes into [param r_buffer], blocking until they are available, store the number of bytes written in [param r_received], and return [constant OK] or an error code.
+			</description>
+		</method>
+		<method name="_get_partial_data" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="r_buffer" type="uint8_t*" />
+			<param index="1" name="r_bytes" type="int" />
+			<param index="2" name="r_received" type="int32_t*" />
+			<description>
+				Called to implement [method StreamPeer.get_partial_data]. The implementation must write up to [param r_bytes] currently available bytes into [param r_buffer] without blocking, store the number of bytes actually written in [param r_received], and return [constant OK] or an error code.
+			</description>
+		</method>
+		<method name="_put_data" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="data" type="const uint8_t*" />
+			<param index="1" name="bytes" type="int" />
+			<param index="2" name="r_sent" type="int32_t*" />
+			<description>
+				Called to implement [method StreamPeer.put_data] and the typed setters. The implementation must send all [param bytes] bytes from [param data], blocking if necessary, store the number of bytes sent in [param r_sent], and return [constant OK] or an error code.
+			</description>
+		</method>
+		<method name="_put_partial_data" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="data" type="const uint8_t*" />
+			<param index="1" name="bytes" type="int" />
+			<param index="2" name="r_sent" type="int32_t*" />
+			<description>
+				Called to implement [method StreamPeer.put_partial_data]. The implementation must send as many of the [param bytes] bytes from [param data] as possible without blocking, store the number of bytes actually sent in [param r_sent], and return [constant OK] or an error code.
+			</description>
+		</method>
+	</methods>
+</class>

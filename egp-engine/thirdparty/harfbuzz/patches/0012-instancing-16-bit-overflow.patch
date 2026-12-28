@@ -1,0 +1,101 @@
+diff --git a/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh b/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh
+index c1a7128..adf360b 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh
++++ b/thirdparty/harfbuzz/src/hb-ot-hmtx-table.hh
+@@ -132,12 +132,14 @@ struct hmtxvmtx
+         }
+       }
+ 
+-      table->advanceMax = static_cast<uint16_t> (max_adv);
++      /* Instanced values that do not fit the 16-bit fields are an overflow
++       * error, not wrapped values. */
++      c->serializer->check_assign (table->advanceMax, max_adv, HB_SERIALIZE_ERROR_INT_OVERFLOW);
+       if (!empty)
+       {
+-        table->minLeadingBearing = static_cast<int16_t> (min_lsb);
+-        table->minTrailingBearing = static_cast<int16_t> (min_rsb);
+-        table->maxExtent = static_cast<int16_t> (max_extent);
++        c->serializer->check_assign (table->minLeadingBearing, min_lsb, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++        c->serializer->check_assign (table->minTrailingBearing, min_rsb, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++        c->serializer->check_assign (table->maxExtent, max_extent, HB_SERIALIZE_ERROR_INT_OVERFLOW);
+       }
+ 
+       if (T::is_horizontal)
+@@ -148,18 +150,21 @@ struct hmtxvmtx
+             table->descender == OS2.sTypoDescender &&
+             table->lineGap == OS2.sTypoLineGap)
+         {
+-          table->ascender = hb_clamp_to<int16_t> (static_cast<int> (roundf (OS2.sTypoAscender +
++          c->serializer->check_assign (table->ascender, hb_clamp_to<int> (roundf (OS2.sTypoAscender +
+                                                       MVAR.get_var (HB_OT_METRICS_TAG_HORIZONTAL_ASCENDER,
+                                                                     c->plan->normalized_coords.arrayZ,
+-                                                                    c->plan->normalized_coords.length))));
+-          table->descender = hb_clamp_to<int16_t> (static_cast<int> (roundf (OS2.sTypoDescender +
++                                                                    c->plan->normalized_coords.length))),
++                                       HB_SERIALIZE_ERROR_INT_OVERFLOW);
++          c->serializer->check_assign (table->descender, hb_clamp_to<int> (roundf (OS2.sTypoDescender +
+                                                        MVAR.get_var (HB_OT_METRICS_TAG_HORIZONTAL_DESCENDER,
+                                                                      c->plan->normalized_coords.arrayZ,
+-                                                                     c->plan->normalized_coords.length))));
+-          table->lineGap = hb_clamp_to<int16_t> (static_cast<int> (roundf (OS2.sTypoLineGap +
++                                                                     c->plan->normalized_coords.length))),
++                                       HB_SERIALIZE_ERROR_INT_OVERFLOW);
++          c->serializer->check_assign (table->lineGap, hb_clamp_to<int> (roundf (OS2.sTypoLineGap +
+                                                      MVAR.get_var (HB_OT_METRICS_TAG_HORIZONTAL_LINE_GAP,
+                                                                    c->plan->normalized_coords.arrayZ,
+-                                                                   c->plan->normalized_coords.length))));
++                                                                   c->plan->normalized_coords.length))),
++                                       HB_SERIALIZE_ERROR_INT_OVERFLOW);
+         }
+       }
+     }
+@@ -193,11 +198,11 @@ struct hmtxvmtx
+       if (gid < num_long_metrics)
+       {
+ 	LongMetric& lm = long_metrics[gid];
+-	lm.advance = static_cast<uint16_t> (mtx.first);
+-	lm.sb = static_cast<int16_t> (mtx.second);
++	c->check_assign (lm.advance, mtx.first, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++	c->check_assign (lm.sb, mtx.second, HB_SERIALIZE_ERROR_INT_OVERFLOW);
+       }
+       else
+-        short_metrics[gid] = static_cast<int16_t> (mtx.second);
++        c->check_assign (short_metrics[gid], mtx.second, HB_SERIALIZE_ERROR_INT_OVERFLOW);
+     }
+   }
+ 
+diff --git a/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh b/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh
+index 5c6064f..ac5dab7 100644
+--- a/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh
++++ b/thirdparty/harfbuzz/src/hb-ot-maxp-table.hh
+@@ -114,20 +114,22 @@ struct maxp_MAXP
+ 	drop_hint_fields (dest_v1);
+ 
+       if (c->plan->normalized_coords)
+-        instancing_update_fields (c->plan->head_maxp_info, dest_v1);
++        instancing_update_fields (c->serializer, c->plan->head_maxp_info, dest_v1);
+     }
+ 
+     return_trace (true);
+   }
+ 
+-  void instancing_update_fields (head_maxp_info_t& maxp_info, maxpV1Tail* dest_v1) const
++  /* An instanced maximum that does not fit its 16-bit field is an overflow
++   * error, not a wrapped value. */
++  void instancing_update_fields (hb_serialize_context_t *c, head_maxp_info_t& maxp_info, maxpV1Tail* dest_v1) const
+   {
+-    dest_v1->maxPoints = static_cast<uint16_t> (maxp_info.maxPoints);
+-    dest_v1->maxContours = static_cast<uint16_t> (maxp_info.maxContours);
+-    dest_v1->maxCompositePoints = static_cast<uint16_t> (maxp_info.maxCompositePoints);
+-    dest_v1->maxCompositeContours = static_cast<uint16_t> (maxp_info.maxCompositeContours);
+-    dest_v1->maxComponentElements = static_cast<uint16_t> (maxp_info.maxComponentElements);
+-    dest_v1->maxComponentDepth = static_cast<uint16_t> (maxp_info.maxComponentDepth);
++    c->check_assign (dest_v1->maxPoints, maxp_info.maxPoints, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++    c->check_assign (dest_v1->maxContours, maxp_info.maxContours, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++    c->check_assign (dest_v1->maxCompositePoints, maxp_info.maxCompositePoints, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++    c->check_assign (dest_v1->maxCompositeContours, maxp_info.maxCompositeContours, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++    c->check_assign (dest_v1->maxComponentElements, maxp_info.maxComponentElements, HB_SERIALIZE_ERROR_INT_OVERFLOW);
++    c->check_assign (dest_v1->maxComponentDepth, maxp_info.maxComponentDepth, HB_SERIALIZE_ERROR_INT_OVERFLOW);
+   }
+ 
+   static void drop_hint_fields (maxpV1Tail* dest_v1)

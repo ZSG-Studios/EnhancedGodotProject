@@ -1,0 +1,56 @@
+name: 🔗 GHA
+on:
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      egp_workspace_ref:
+        description: Exact reviewed integration commit (40 hex)
+        required: true
+        type: string
+      egp_ci_scope:
+        description: 'supported qualifies only Linux/Windows Mono profiles; all retains unsupported Linux/Windows rows'
+        required: true
+        default: supported
+        type: choice
+        options: [supported, all]
+      egp_internal_cpu_filters:
+        description: 'Optional socket-blocked CPU filters; empty preserves compile-only internal tests'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}|${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  # First stage: Only static checks, fast and prevent expensive builds from running.
+
+  static-checks:
+    if: ${{ !vars.DISABLE_GODOT_CI || github.run_attempt > 1 || github.event_name == 'workflow_dispatch' }}
+    name: 📊 Static checks
+    uses: ./.github/workflows/static_checks.yml
+
+  # Second stage: Run all the builds and some of the tests.
+
+  linux-build:
+    name: 🐧 Linux
+    needs: static-checks
+    if: needs.static-checks.outputs.sources-changed == 'true' || github.event_name != 'pull_request'
+    uses: ./.github/workflows/linux_builds.yml
+    with:
+      changed-files: ${{ needs.static-checks.outputs.changed-files }}
+      egp_internal_cpu_filters: ${{ inputs.egp_internal_cpu_filters || '' }}
+      egp_workspace_ref: ${{ inputs.egp_workspace_ref || vars.EGP_WORKSPACE_REF }}
+      egp_ci_scope: ${{ inputs.egp_ci_scope || 'supported' }}
+
+  windows-build:
+    name: 🏁 Windows
+    needs: static-checks
+    if: needs.static-checks.outputs.sources-changed == 'true' || github.event_name != 'pull_request'
+    uses: ./.github/workflows/windows_builds.yml
+    with:
+      egp_workspace_ref: ${{ inputs.egp_workspace_ref || vars.EGP_WORKSPACE_REF }}
+      egp_ci_scope: ${{ inputs.egp_ci_scope || 'supported' }}

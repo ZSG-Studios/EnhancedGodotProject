@@ -1,0 +1,1324 @@
+diff --git a/thirdparty/libvorbis/bitrate.c b/thirdparty/libvorbis/bitrate.c
+index 132553c..62b0547 100644
+--- a/thirdparty/libvorbis/bitrate.c
++++ b/thirdparty/libvorbis/bitrate.c
+@@ -38,16 +38,16 @@ void vorbis_bitrate_init(vorbis_info *vi,bitrate_manager_state *bm){
+     bm->short_per_long=ci->blocksizes[1]/ci->blocksizes[0];
+     bm->managed=1;
+ 
+-    bm->avg_bitsper= rint(1.*bi->avg_rate*halfsamples/ratesamples);
+-    bm->min_bitsper= rint(1.*bi->min_rate*halfsamples/ratesamples);
+-    bm->max_bitsper= rint(1.*bi->max_rate*halfsamples/ratesamples);
++    bm->avg_bitsper= (long)(rint(1.*bi->avg_rate*halfsamples/ratesamples));
++    bm->min_bitsper= (long)(rint(1.*bi->min_rate*halfsamples/ratesamples));
++    bm->max_bitsper= (long)(rint(1.*bi->max_rate*halfsamples/ratesamples));
+ 
+     bm->avgfloat=PACKETBLOBS/2;
+ 
+     /* not a necessary fix, but one that leads to a more balanced
+        typical initialization */
+     {
+-      long desired_fill=bi->reservoir_bits*bi->reservoir_bias;
++      long desired_fill=(long)(bi->reservoir_bits*bi->reservoir_bias);
+       bm->minmax_reservoir=desired_fill;
+       bm->avg_reservoir=desired_fill;
+     }
+@@ -79,12 +79,12 @@ int vorbis_bitrate_addblock(vorbis_block *vb){
+   codec_setup_info      *ci=vi->codec_setup;
+   bitrate_manager_info  *bi=&ci->bi;
+ 
+-  int  choice=rint(bm->avgfloat);
++  int  choice=(int)(rint(bm->avgfloat));
+   long this_bits=oggpack_bytes(vbi->packetblob[choice])*8;
+   long min_target_bits=(vb->W?bm->min_bitsper*bm->short_per_long:bm->min_bitsper);
+   long max_target_bits=(vb->W?bm->max_bitsper*bm->short_per_long:bm->max_bitsper);
+   int  samples=ci->blocksizes[vb->W]>>1;
+-  long desired_fill=bi->reservoir_bits*bi->reservoir_bias;
++  long desired_fill=(long)(bi->reservoir_bits*bi->reservoir_bias);
+   if(!bm->managed){
+     /* not a bitrate managed stream, but for API simplicity, we'll
+        buffer the packet to keep the code path clean */
+@@ -131,7 +131,7 @@ int vorbis_bitrate_addblock(vorbis_block *vb){
+     slew=rint(choice-bm->avgfloat)/samples*vi->rate;
+     if(slew<-slewlimit)slew=-slewlimit;
+     if(slew>slewlimit)slew=slewlimit;
+-    choice=rint(bm->avgfloat+= slew/vi->rate*samples);
++    choice=(int)(rint(bm->avgfloat+= slew/vi->rate*samples));
+     this_bits=oggpack_bytes(vbi->packetblob[choice])*8;
+   }
+ 
+diff --git a/thirdparty/libvorbis/envelope.c b/thirdparty/libvorbis/envelope.c
+index 22d39aa..7ec0237 100644
+--- a/thirdparty/libvorbis/envelope.c
++++ b/thirdparty/libvorbis/envelope.c
+@@ -44,7 +44,7 @@ void _ve_envelope_init(envelope_lookup *e,vorbis_info *vi){
+   mdct_init(&e->mdct,n);
+ 
+   for(i=0;i<n;i++){
+-    e->mdct_win[i]=sin(i/(n-1.)*M_PI);
++    e->mdct_win[i]=(float)(sin(i/(n-1.)*M_PI));
+     e->mdct_win[i]*=e->mdct_win[i];
+   }
+ 
+@@ -61,10 +61,10 @@ void _ve_envelope_init(envelope_lookup *e,vorbis_info *vi){
+     n=e->band[j].end;
+     e->band[j].window=_ogg_malloc(n*sizeof(*e->band[0].window));
+     for(i=0;i<n;i++){
+-      e->band[j].window[i]=sin((i+.5)/n*M_PI);
++      e->band[j].window[i]=(float)(sin((i+.5)/n*M_PI));
+       e->band[j].total+=e->band[j].window[i];
+     }
+-    e->band[j].total=1./e->band[j].total;
++    e->band[j].total=(float)(1./e->band[j].total);
+   }
+ 
+   e->filter=_ogg_calloc(VE_BANDS*ch,sizeof(*e->filter));
+@@ -123,7 +123,7 @@ static int _ve_amp(envelope_lookup *ve,
+   /* near-DC spreading function; this has nothing to do with
+      psychoacoustics, just sidelobe leakage and window size */
+   {
+-    float temp=vec[0]*vec[0]+.7*vec[1]*vec[1]+.2*vec[2]*vec[2];
++    float temp=(float)(vec[0]*vec[0]+.7*vec[1]*vec[1]+.2*vec[2]*vec[2]);
+     int ptr=filters->nearptr;
+ 
+     /* the accumulation is regularly refreshed from scratch to avoid
+@@ -141,7 +141,7 @@ static int _ve_amp(envelope_lookup *ve,
+     decay*=(1./(VE_NEARDC+1));
+     filters->nearptr++;
+     if(filters->nearptr>=VE_NEARDC)filters->nearptr=0;
+-    decay=todB(&decay)*.5-15.f;
++    decay=(float)(todB(&decay)*.5-15.f);
+   }
+ 
+   /* perform spreading and limiting, also smooth the spectrum.  yes,
+diff --git a/thirdparty/libvorbis/floor0.c b/thirdparty/libvorbis/floor0.c
+index 0d23269..6e8e5f7 100644
+--- a/thirdparty/libvorbis/floor0.c
++++ b/thirdparty/libvorbis/floor0.c
+@@ -122,7 +122,7 @@ static void floor0_map_lazy_init(vorbis_block      *vb,
+     /* we choose a scaling constant so that:
+        floor(bark(rate/2-1)*C)=mapped-1
+      floor(bark(rate/2)*C)=mapped */
+-    float scale=look->ln/toBARK(info->rate/2.f);
++    float scale=(float)(look->ln/toBARK(info->rate/2.f));
+ 
+     /* the mapping from a linear scale to a smaller bark scale is
+        straightforward.  We do *not* make sure that the linear mapping
+@@ -132,8 +132,8 @@ static void floor0_map_lazy_init(vorbis_block      *vb,
+        accurate */
+     look->linearmap[W]=_ogg_malloc((n+1)*sizeof(**look->linearmap));
+     for(j=0;j<n;j++){
+-      int val=floor( toBARK((info->rate/2.f)/n*j)
+-                     *scale); /* bark numbers represent band edges */
++      int val=(int)(floor( toBARK((info->rate/2.f)/n*j)
++                     *scale)); /* bark numbers represent band edges */
+       if(val>=look->ln)val=look->ln-1; /* guard against the approximation */
+       look->linearmap[W][j]=val;
+     }
+diff --git a/thirdparty/libvorbis/floor1.c b/thirdparty/libvorbis/floor1.c
+index 8dc17da..857e0ea 100644
+--- a/thirdparty/libvorbis/floor1.c
++++ b/thirdparty/libvorbis/floor1.c
+@@ -206,7 +206,7 @@ static vorbis_look_floor *floor1_look(vorbis_dsp_state *vd,
+   qsort(sortpointer,n,sizeof(*sortpointer),icomp);
+ 
+   /* points from sort order back to range number */
+-  for(i=0;i<n;i++)look->forward_index[i]=sortpointer[i]-info->postlist;
++  for(i=0;i<n;i++)look->forward_index[i]=(int)(sortpointer[i]-info->postlist);
+   /* points from range order to sorted position */
+   for(i=0;i<n;i++)look->reverse_index[look->forward_index[i]]=i;
+   /* we actually need the post values too */
+@@ -271,7 +271,7 @@ static int render_point(int x0,int x1,int y0,int y1,int x){
+ }
+ 
+ static int vorbis_dBquant(const float *x){
+-  int i= *x*7.3142857f+1023.5f;
++  int i= (int)(*x*7.3142857f+1023.5f);
+   if(i>1023)return(1023);
+   if(i<0)return(0);
+   return i;
+@@ -492,8 +492,8 @@ static int fit_line(lsfit_acc *a,int fits,int *y0,int *y1,
+     if(denom>0.){
+       double intercept=(yb*x2b-xyb*xb)/denom;
+       double b=(bn*xyb-xb*yb)/denom;
+-      *y0=rint(intercept+b*x0);
+-      *y1=rint(intercept+b*x1);
++      *y0=(int)(rint(intercept+b*x0));
++      *y1=(int)(rint(intercept+b*x1));
+ 
+       /* limit to our range! */
+       if(*y0>1023)*y0=1023;
+diff --git a/thirdparty/libvorbis/info.c b/thirdparty/libvorbis/info.c
+index 17b39dd..ecebdf9 100644
+--- a/thirdparty/libvorbis/info.c
++++ b/thirdparty/libvorbis/info.c
+@@ -43,7 +43,7 @@ static void _v_writestring(oggpack_buffer *o,const char *s, int bytes){
+ 
+ static void _v_readstring(oggpack_buffer *o,char *buf,int bytes){
+   while(bytes--){
+-    *buf++=oggpack_read(o,8);
++    *buf++=(char)(oggpack_read(o,8));
+   }
+ }
+ 
+@@ -72,18 +72,20 @@ void vorbis_comment_add(vorbis_comment *vc,const char *comment){
+ 
+ void vorbis_comment_add_tag(vorbis_comment *vc, const char *tag, const char *contents){
+   /* Length for key and value +2 for = and \0 */
+-  char *comment=_ogg_malloc(strlen(tag)+strlen(contents)+2);
+-  strcpy(comment, tag);
+-  strcat(comment, "=");
+-  strcat(comment, contents);
++  size_t taglen=strlen(tag);
++  size_t contentslen=strlen(contents);
++  char *comment=_ogg_malloc(taglen+contentslen+2);
++  memcpy(comment, tag, taglen);
++  comment[taglen]='=';
++  memcpy(comment+taglen+1, contents, contentslen+1);
+   vorbis_comment_add(vc, comment);
+   _ogg_free(comment);
+ }
+ 
+ /* This is more or less the same as strncasecmp - but that doesn't exist
+  * everywhere, and this is a fairly trivial function, so we include it */
+-static int tagcompare(const char *s1, const char *s2, int n){
+-  int c=0;
++static int tagcompare(const char *s1, const char *s2, size_t n){
++  size_t c=0;
+   while(c < n){
+     if(_v_toupper(s1[c]) != _v_toupper(s2[c]))
+       return !0;
+@@ -95,11 +97,12 @@ static int tagcompare(const char *s1, const char *s2, int n){
+ char *vorbis_comment_query(vorbis_comment *vc, const char *tag, int count){
+   long i;
+   int found = 0;
+-  int taglen = strlen(tag)+1; /* +1 for the = we append */
++  size_t taglen = strlen(tag)+1; /* +1 for the = we append */
+   char *fulltag = _ogg_malloc(taglen+1);
+ 
+-  strcpy(fulltag, tag);
+-  strcat(fulltag, "=");
++  memcpy(fulltag, tag, taglen-1);
++  fulltag[taglen-1]='=';
++  fulltag[taglen]='\0';
+ 
+   for(i=0;i<vc->comments;i++){
+     if(!tagcompare(vc->user_comments[i], fulltag, taglen)){
+@@ -118,10 +121,11 @@ char *vorbis_comment_query(vorbis_comment *vc, const char *tag, int count){
+ 
+ int vorbis_comment_query_count(vorbis_comment *vc, const char *tag){
+   int i,count=0;
+-  int taglen = strlen(tag)+1; /* +1 for the = we append */
++  size_t taglen = strlen(tag)+1; /* +1 for the = we append */
+   char *fulltag = _ogg_malloc(taglen+1);
+-  strcpy(fulltag,tag);
+-  strcat(fulltag, "=");
++  memcpy(fulltag,tag,taglen-1);
++  fulltag[taglen-1]='=';
++  fulltag[taglen]='\0';
+ 
+   for(i=0;i<vc->comments;i++){
+     if(!tagcompare(vc->user_comments[i], fulltag, taglen))
+@@ -486,7 +490,7 @@ static int _vorbis_pack_info(oggpack_buffer *opb,vorbis_info *vi){
+ }
+ 
+ static int _vorbis_pack_comment(oggpack_buffer *opb,vorbis_comment *vc){
+-  int bytes = strlen(ENCODE_VENDOR_STRING);
++  int bytes = (int)(strlen(ENCODE_VENDOR_STRING)); /* a short literal */
+ 
+   /* preamble */
+   oggpack_write(opb,0x03,8);
+diff --git a/thirdparty/libvorbis/lpc.c b/thirdparty/libvorbis/lpc.c
+index 4b67936..1b60137 100644
+--- a/thirdparty/libvorbis/lpc.c
++++ b/thirdparty/libvorbis/lpc.c
+@@ -128,7 +128,7 @@ float vorbis_lpc_from_data(float *data,float *lpci,int n,int m){
+   /* we need the error value to know how big an impulse to hit the
+      filter with later */
+ 
+-  return error;
++  return (float)(error);
+ }
+ 
+ void vorbis_lpc_predict(float *coeff,float *prime,int m,
+diff --git a/thirdparty/libvorbis/lsp.c b/thirdparty/libvorbis/lsp.c
+index 8afa305..cdfd97c 100644
+--- a/thirdparty/libvorbis/lsp.c
++++ b/thirdparty/libvorbis/lsp.c
+@@ -249,14 +249,14 @@ void vorbis_lsp_to_curve(float *curve,int *map,int n,int ln,float *lsp,int m,
+                             float amp,float ampoffset){
+   int i;
+   float wdel=M_PI/ln;
+-  for(i=0;i<m;i++)lsp[i]=2.f*cos(lsp[i]);
++  for(i=0;i<m;i++)lsp[i]=(float)(2.f*cos(lsp[i]));
+ 
+   i=0;
+   while(i<n){
+     int j,k=map[i];
+     float p=.5f;
+     float q=.5f;
+-    float w=2.f*cos(wdel*k);
++    float w=(float)(2.f*cos(wdel*k));
+     for(j=1;j<m;j+=2){
+       q *= w-lsp[j-1];
+       p *= w-lsp[j];
+@@ -273,7 +273,7 @@ void vorbis_lsp_to_curve(float *curve,int *map,int n,int ln,float *lsp,int m,
+       q*=q*(2.f+w);
+     }
+ 
+-    q=fromdB(amp/sqrt(p+q)-ampoffset);
++    q=(float)(fromdB(amp/sqrt(p+q)-ampoffset));
+ 
+     curve[i]*=q;
+     while(map[++i]==k)curve[i]*=q;
+@@ -347,7 +347,7 @@ static int Laguerre_With_Deflation(float *a,int ord,float *r){
+       if(fabs(delta/new)<10e-12)break;
+     }
+ 
+-    r[m-1]=new;
++    r[m-1]=(float)(new);
+ 
+     /* forward deflation */
+ 
+@@ -394,7 +394,7 @@ static int Newton_Raphson(float *a,int ord,float *r){
+   /* Replaced the original bubble sort with a real sort.  With your
+      help, we can eliminate the bubble sort in our lifetime. --Monty */
+ 
+-  for(i=0; i<ord;i++) r[i] = root[i];
++  for(i=0; i<ord;i++) r[i] = (float)(root[i]);
+   return(0);
+ }
+ 
+@@ -446,9 +446,9 @@ int vorbis_lpc_to_lsp(float *lpc,float *lsp,int m){
+   qsort(g2r,g2_order,sizeof(*g2r),comp);
+ 
+   for(i=0;i<g1_order;i++)
+-    lsp[i*2] = acos(g1r[i]);
++    lsp[i*2] = (float)(acos(g1r[i]));
+ 
+   for(i=0;i<g2_order;i++)
+-    lsp[i*2+1] = acos(g2r[i]);
++    lsp[i*2+1] = (float)(acos(g2r[i]));
+   return(0);
+ }
+diff --git a/thirdparty/libvorbis/mapping0.c b/thirdparty/libvorbis/mapping0.c
+index efa0fbc..42263c3 100644
+--- a/thirdparty/libvorbis/mapping0.c
++++ b/thirdparty/libvorbis/mapping0.c
+@@ -261,7 +261,7 @@ static int mapping0_forward(vorbis_block *vb){
+     iwork[i]=_vorbis_block_alloc(vb,n/2*sizeof(**iwork));
+     gmdct[i]=_vorbis_block_alloc(vb,n/2*sizeof(**gmdct));
+ 
+-    scale_dB=todB(&scale) + .345; /* + .345 is a hack; the original
++    scale_dB=(float)(todB(&scale) + .345); /* + .345 is a hack; the original
+                                      todB estimation used on IEEE 754
+                                      compliant machines had a bug that
+                                      returned dB values about a third
+@@ -307,7 +307,7 @@ static int mapping0_forward(vorbis_block *vb){
+ 
+     /* FFT yields more accurate tonal estimation (not phase sensitive) */
+     drft_forward(&b->fft_look[vb->W],pcm);
+-    logfft[0]=scale_dB+todB(pcm)  + .345; /* + .345 is a hack; the
++    logfft[0]=(float)(scale_dB+todB(pcm)  + .345); /* + .345 is a hack; the
+                                      original todB estimation used on
+                                      IEEE 754 compliant machines had a
+                                      bug that returned dB values about
+@@ -324,7 +324,7 @@ static int mapping0_forward(vorbis_block *vb){
+     local_ampmax[i]=logfft[0];
+     for(j=1;j<n-1;j+=2){
+       float temp=pcm[j]*pcm[j]+pcm[j+1]*pcm[j+1];
+-      temp=logfft[(j+1)>>1]=scale_dB+.5f*todB(&temp)  + .345; /* +
++      temp=logfft[(j+1)>>1]=(float)(scale_dB+.5f*todB(&temp)  + .345); /* +
+                                      .345 is a hack; the original todB
+                                      estimation used on IEEE 754
+                                      compliant machines had a bug that
+@@ -382,7 +382,7 @@ static int mapping0_forward(vorbis_block *vb){
+       memset(floor_posts[i],0,sizeof(**floor_posts)*PACKETBLOBS);
+ 
+       for(j=0;j<n/2;j++)
+-        logmdct[j]=todB(mdct+j)  + .345; /* + .345 is a hack; the original
++        logmdct[j]=(float)(todB(mdct+j)  + .345); /* + .345 is a hack; the original
+                                      todB estimation used on IEEE 754
+                                      compliant machines had a bug that
+                                      returned dB values about a third
+diff --git a/thirdparty/libvorbis/mdct.c b/thirdparty/libvorbis/mdct.c
+index ddc81c1..4f46452 100644
+--- a/thirdparty/libvorbis/mdct.c
++++ b/thirdparty/libvorbis/mdct.c
+@@ -54,7 +54,7 @@ void mdct_init(mdct_lookup *lookup,int n){
+ 
+   int i;
+   int n2=n>>1;
+-  int log2n=lookup->log2n=rint(log((float)n)/log(2.f));
++  int log2n=lookup->log2n=(int)(rint(log((float)n)/log(2.f)));
+   lookup->n=n;
+   lookup->trig=T;
+   lookup->bitrev=bitrev;
+diff --git a/thirdparty/libvorbis/mdct.h b/thirdparty/libvorbis/mdct.h
+index ceaea61..5adf740 100644
+--- a/thirdparty/libvorbis/mdct.h
++++ b/thirdparty/libvorbis/mdct.h
+@@ -45,7 +45,7 @@
+ #define cPI2_8 .70710678118654752441F
+ #define cPI1_8 .92387953251128675613F
+ 
+-#define FLOAT_CONV(x) (x)
++#define FLOAT_CONV(x) ((float)(x))
+ #define MULT_NORM(x) (x)
+ #define HALVE(x) ((x)*.5f)
+ 
+diff --git a/thirdparty/libvorbis/modes/psych_44.h b/thirdparty/libvorbis/modes/psych_44.h
+index d15509b..d69f624 100644
+--- a/thirdparty/libvorbis/modes/psych_44.h
++++ b/thirdparty/libvorbis/modes/psych_44.h
+@@ -23,31 +23,31 @@ static const vorbis_info_psy_global _psy_global_44[5]={
+    {20.f,14.f,12.f,12.f,12.f,12.f,12.f},
+    {-60.f,-30.f,-40.f,-40.f,-40.f,-40.f,-40.f}, 2,-75.f,
+    -6.f,
+-   {99.},{{99.},{99.}},{0},{0},{{0.},{0.}}
++   {99},{{99},{99}},{0},{0},{{0},{0}}
+   },
+   {8,   /* lines per eighth octave */
+    {14.f,10.f,10.f,10.f,10.f,10.f,10.f},
+    {-40.f,-30.f,-25.f,-25.f,-25.f,-25.f,-25.f}, 2,-80.f,
+    -6.f,
+-   {99.},{{99.},{99.}},{0},{0},{{0.},{0.}}
++   {99},{{99},{99}},{0},{0},{{0},{0}}
+   },
+   {8,   /* lines per eighth octave */
+    {12.f,10.f,10.f,10.f,10.f,10.f,10.f},
+    {-20.f,-20.f,-15.f,-15.f,-15.f,-15.f,-15.f}, 0,-80.f,
+    -6.f,
+-   {99.},{{99.},{99.}},{0},{0},{{0.},{0.}}
++   {99},{{99},{99}},{0},{0},{{0},{0}}
+   },
+   {8,   /* lines per eighth octave */
+    {10.f,8.f,8.f,8.f,8.f,8.f,8.f},
+    {-20.f,-15.f,-12.f,-12.f,-12.f,-12.f,-12.f}, 0,-80.f,
+    -6.f,
+-   {99.},{{99.},{99.}},{0},{0},{{0.},{0.}}
++   {99},{{99},{99}},{0},{0},{{0},{0}}
+   },
+   {8,   /* lines per eighth octave */
+    {10.f,6.f,6.f,6.f,6.f,6.f,6.f},
+    {-15.f,-15.f,-12.f,-12.f,-12.f,-12.f,-12.f}, 0,-85.f,
+    -6.f,
+-   {99.},{{99.},{99.}},{0},{0},{{0.},{0.}}
++   {99},{{99},{99}},{0},{0},{{0},{0}}
+   },
+ };
+ 
+diff --git a/thirdparty/libvorbis/psy.c b/thirdparty/libvorbis/psy.c
+index b45fc20..aac5e77 100644
+--- a/thirdparty/libvorbis/psy.c
++++ b/thirdparty/libvorbis/psy.c
+@@ -133,9 +133,9 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+     /* normalize curves so the driving amplitude is 0dB */
+     /* make temp curves with the ATH overlayed */
+     for(j=0;j<P_LEVELS;j++){
+-      attenuate_curve(workc[i][j],curveatt_dB[i]+100.-(j<2?2:j)*10.-P_LEVEL_0);
++      attenuate_curve(workc[i][j],(float)(curveatt_dB[i]+100.-(j<2?2:j)*10.-P_LEVEL_0));
+       memcpy(athc[j],ath,EHMER_MAX*sizeof(**athc));
+-      attenuate_curve(athc[j],+100.-j*10.f-P_LEVEL_0);
++      attenuate_curve(athc[j],(float)(+100.-j*10.f-P_LEVEL_0));
+       max_curve(athc[j],workc[i][j]);
+     }
+ 
+@@ -169,9 +169,9 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+        octave values may also be composited. */
+ 
+     /* which octave curves will we be compositing? */
+-    bin=floor(fromOC(i*.5)/binHz);
+-    lo_curve=  ceil(toOC(bin*binHz+1)*2);
+-    hi_curve=  floor(toOC((bin+1)*binHz)*2);
++    bin=(int)(floor(fromOC(i*.5)/binHz));
++    lo_curve=  (int)(ceil(toOC(bin*binHz+1)*2));
++    hi_curve=  (int)(floor(toOC((bin+1)*binHz)*2));
+     if(lo_curve>i)lo_curve=i;
+     if(lo_curve<0)lo_curve=0;
+     if(hi_curve>=P_BANDS)hi_curve=P_BANDS-1;
+@@ -188,8 +188,8 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+         int l=0;
+ 
+         for(j=0;j<EHMER_MAX;j++){
+-          int lo_bin= fromOC(j*.125+k*.5-2.0625)/binHz;
+-          int hi_bin= fromOC(j*.125+k*.5-1.9375)/binHz+1;
++          int lo_bin= (int)(fromOC(j*.125+k*.5-2.0625)/binHz);
++          int hi_bin= (int)(fromOC(j*.125+k*.5-1.9375)/binHz+1);
+ 
+           if(lo_bin<0)lo_bin=0;
+           if(lo_bin>n)lo_bin=n;
+@@ -213,8 +213,8 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+         int l=0;
+         k=i+1;
+         for(j=0;j<EHMER_MAX;j++){
+-          int lo_bin= fromOC(j*.125+i*.5-2.0625)/binHz;
+-          int hi_bin= fromOC(j*.125+i*.5-1.9375)/binHz+1;
++          int lo_bin= (int)(fromOC(j*.125+i*.5-2.0625)/binHz);
++          int hi_bin= (int)(fromOC(j*.125+i*.5-1.9375)/binHz+1);
+ 
+           if(lo_bin<0)lo_bin=0;
+           if(lo_bin>n)lo_bin=n;
+@@ -235,7 +235,7 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+ 
+ 
+       for(j=0;j<EHMER_MAX;j++){
+-        int obin=fromOC(j*.125+i*.5-2.)/binHz;
++        int obin=(int)(fromOC(j*.125+i*.5-2.)/binHz);
+         if(obin<0){
+           ret[i][m][j+2]=-999.;
+         }else{
+@@ -250,12 +250,12 @@ static float ***setup_tone_curves(float curveatt_dB[P_BANDS],float binHz,int n,
+       /* add fenceposts */
+       for(j=0;j<EHMER_OFFSET;j++)
+         if(ret[i][m][j+2]>-200.f)break;
+-      ret[i][m][0]=j;
++      ret[i][m][0]=(float)(j);
+ 
+       for(j=EHMER_MAX-1;j>EHMER_OFFSET+1;j--)
+         if(ret[i][m][j+2]>-200.f)
+           break;
+-      ret[i][m][1]=j;
++      ret[i][m][1]=(float)(j);
+ 
+     }
+   }
+@@ -270,10 +270,10 @@ void _vp_psy_init(vorbis_look_psy *p,vorbis_info_psy *vi,
+   memset(p,0,sizeof(*p));
+ 
+   p->eighth_octave_lines=gi->eighth_octave_lines;
+-  p->shiftoc=rint(log(gi->eighth_octave_lines*8.f)/log(2.f))-1;
++  p->shiftoc=(long)(rint(log(gi->eighth_octave_lines*8.f)/log(2.f))-1);
+ 
+-  p->firstoc=toOC(.25f*rate*.5/n)*(1<<(p->shiftoc+1))-gi->eighth_octave_lines;
+-  maxoc=toOC((n+.25f)*rate*.5/n)*(1<<(p->shiftoc+1))+.5f;
++  p->firstoc=(long)(toOC(.25f*rate*.5/n)*(1<<(p->shiftoc+1))-gi->eighth_octave_lines);
++  maxoc=(long)(toOC((n+.25f)*rate*.5/n)*(1<<(p->shiftoc+1))+.5f);
+   p->total_octave_lines=maxoc-p->firstoc+1;
+   p->ath=_ogg_malloc(n*sizeof(*p->ath));
+ 
+@@ -286,18 +286,18 @@ void _vp_psy_init(vorbis_look_psy *p,vorbis_info_psy *vi,
+   /* AoTuV HF weighting */
+   p->m_val = 1.;
+   if(rate < 26000) p->m_val = 0;
+-  else if(rate < 38000) p->m_val = .94;   /* 32kHz */
+-  else if(rate > 46000) p->m_val = 1.275; /* 48kHz */
++  else if(rate < 38000) p->m_val = (float)(.94);   /* 32kHz */
++  else if(rate > 46000) p->m_val = (float)(1.275); /* 48kHz */
+ 
+   /* set up the lookups for a given blocksize and sample rate */
+ 
+   for(i=0,j=0;i<MAX_ATH-1;i++){
+-    int endpos=rint(fromOC((i+1)*.125-2.)*2*n/rate);
++    int endpos=(int)(rint(fromOC((i+1)*.125-2.)*2*n/rate));
+     float base=ATH[i];
+     if(j<endpos){
+       float delta=(ATH[i+1]-base)/(endpos-j);
+       for(;j<endpos && j<n;j++){
+-        p->ath[j]=base+100.;
++        p->ath[j]=(float)(base+100.);
+         base+=delta;
+       }
+     }
+@@ -308,7 +308,7 @@ void _vp_psy_init(vorbis_look_psy *p,vorbis_info_psy *vi,
+   }
+ 
+   for(i=0;i<n;i++){
+-    float bark=toBARK(rate/(2*n)*i);
++    float bark=(float)(toBARK(rate/(2*n)*i));
+ 
+     for(;lo+vi->noisewindowlomin<i &&
+           toBARK(rate/(2*n)*lo)<(bark-vi->noisewindowlo);lo++);
+@@ -321,9 +321,9 @@ void _vp_psy_init(vorbis_look_psy *p,vorbis_info_psy *vi,
+   }
+ 
+   for(i=0;i<n;i++)
+-    p->octave[i]=toOC((i+.25f)*.5*rate/n)*(1<<(p->shiftoc+1))+.5f;
++    p->octave[i]=(long)(toOC((i+.25f)*.5*rate/n)*(1<<(p->shiftoc+1))+.5f);
+ 
+-  p->tonecurves=setup_tone_curves(vi->toneatt,rate*.5/n,n,
++  p->tonecurves=setup_tone_curves(vi->toneatt,(float)(rate*.5/n),n,
+                                   vi->tone_centerboost,vi->tone_decay);
+ 
+   /* set up rolling noise median */
+@@ -332,7 +332,7 @@ void _vp_psy_init(vorbis_look_psy *p,vorbis_info_psy *vi,
+     p->noiseoffset[i]=_ogg_malloc(n*sizeof(**p->noiseoffset));
+ 
+   for(i=0;i<n;i++){
+-    float halfoc=toOC((i+.5)*rate/(2.*n))*2.;
++    float halfoc=(float)(toOC((i+.5)*rate/(2.*n))*2.);
+     int inthalfoc;
+     float del;
+ 
+@@ -346,9 +346,9 @@ void _vp_psy_init(vorbis_look_psy *p,vorbis_info_psy *vi,
+     del=halfoc-inthalfoc;
+ 
+     for(j=0;j<P_NOISECURVES;j++)
+-      p->noiseoffset[j][i]=
++      p->noiseoffset[j][i]=(float)(
+         p->vi->noiseoff[j][inthalfoc]*(1.-del) +
+-        p->vi->noiseoff[j][inthalfoc+1]*del;
++        p->vi->noiseoff[j][inthalfoc+1]*del);
+ 
+   }
+ #if 0
+@@ -402,9 +402,9 @@ static void seed_curve(float *seed,
+   posts=curves[choice];
+   curve=posts+2;
+   post1=(int)posts[1];
+-  seedptr=oc+(posts[0]-EHMER_OFFSET)*linesper-(linesper>>1);
++  seedptr=(int)(oc+(posts[0]-EHMER_OFFSET)*linesper-(linesper>>1));
+ 
+-  for(i=posts[0];i<post1;i++){
++  for(i=(int)(posts[0]);i<post1;i++){
+     if(seedptr>0){
+       float lin=amp+curve[i];
+       if(seed[seedptr]<lin)seed[seedptr]=lin;
+@@ -571,7 +571,7 @@ static void bark_noise_hybridmp(int n,const long *b,
+   y = f[0] + offset;
+   if (y < 1.f) y = 1.f;
+ 
+-  w = y * y * .5;
++  w = (float)(y * y * .5);
+ 
+   tN += w;
+   tX += w;
+@@ -748,7 +748,7 @@ void _vp_noisemask(vorbis_look_psy *p,
+ #endif
+ 
+   for(i=0;i<n;i++){
+-    int dB=logmask[i]+.5;
++    int dB=(int)(logmask[i]+.5);
+     if(dB>=NOISE_COMPAND_LEVELS)dB=NOISE_COMPAND_LEVELS-1;
+     if(dB<0)dB=0;
+     logmask[i]= work[i]+p->vi->noisecompand[dB];
+@@ -810,24 +810,24 @@ void _vp_offset_and_mix(vorbis_look_psy *p,
+     */
+ 
+     if(offset_select == 1) {
+-      coeffi = -17.2;       /* coeffi is a -17.2dB threshold */
++      coeffi = (float)(-17.2);       /* coeffi is a -17.2dB threshold */
+       val = val - logmdct[i];  /* val == mdct line value relative to floor in dB */
+ 
+       if(val > coeffi){
+         /* mdct value is > -17.2 dB below floor */
+ 
+-        de = 1.0-((val-coeffi)*0.005*cx);
++        de = (float)(1.0-((val-coeffi)*0.005*cx));
+         /* pro-rated attenuation:
+            -0.00 dB boost if mdct value is -17.2dB (relative to floor)
+            -0.77 dB boost if mdct value is 0dB (relative to floor)
+            -1.64 dB boost if mdct value is +17.2dB (relative to floor)
+            etc... */
+ 
+-        if(de < 0) de = 0.0001;
++        if(de < 0) de = (float)(0.0001);
+       }else
+         /* mdct value is <= -17.2 dB below floor */
+ 
+-        de = 1.0-((val-coeffi)*0.0003*cx);
++        de = (float)(1.0-((val-coeffi)*0.0003*cx));
+       /* pro-rated attenuation:
+          +0.00 dB atten if mdct value is -17.2dB (relative to floor)
+          +0.45 dB atten if mdct value is -34.4dB (relative to floor)
+@@ -931,7 +931,7 @@ static void flag_lossless(int limit, float prepoint, float postpoint, float *mdc
+   int j;
+   for(j=0;j<jn;j++){
+     float point = j>=limit-i ? postpoint : prepoint;
+-    float r = fabs(mdct[j])/floor[j];
++    float r = (float)(fabs(mdct[j])/floor[j]);
+     if(r<point)
+       flag[j]=0;
+     else
+@@ -962,9 +962,9 @@ static float noise_normalize(vorbis_look_psy *p, int limit, float *r, float *q,
+                                 energy would be incorrect. */
+       float ve = q[j]/f[j];
+       if(r[j]<0)
+-        out[j] = -rint(sqrt(ve));
++        out[j] = (int)(-rint(sqrt(ve)));
+       else
+-        out[j] = rint(sqrt(ve));
++        out[j] = (int)(rint(sqrt(ve)));
+     }
+   }
+ 
+@@ -985,9 +985,9 @@ static float noise_normalize(vorbis_look_psy *p, int limit, float *r, float *q,
+       }else{
+         /* For now: no acc adjustment for nonzero quantization.  populate *out and q as this value is final. */
+         if(r[j]<0)
+-          out[j] = -rint(sqrt(ve));
++          out[j] = (int)(-rint(sqrt(ve)));
+         else
+-          out[j] = rint(sqrt(ve));
++          out[j] = (int)(rint(sqrt(ve)));
+         q[j] = out[j]*out[j]*f[j];
+       }
+     }/* else{
+@@ -999,9 +999,9 @@ static float noise_normalize(vorbis_look_psy *p, int limit, float *r, float *q,
+     /* noise norm to do */
+     qsort(sort,count,sizeof(*sort),apsort);
+     for(j=0;j<count;j++){
+-      int k=sort[j]-q;
++      int k=(int)(sort[j]-q);
+       if(acc>=vi->normal_thresh){
+-        out[k]=unitnorm(r[k]);
++        out[k]=(int)(unitnorm(r[k]));
+         acc-=1.f;
+         q[k]=f[k];
+       }else{
+@@ -1030,8 +1030,8 @@ void _vp_couple_quantize_normalize(int blobno,
+   int n = p->n;
+   int partition=(p->vi->normal_p ? p->vi->normal_partition : 16);
+   int limit = g->coupling_pointlimit[p->vi->blockflag][blobno];
+-  float prepoint=stereo_threshholds[g->coupling_prepointamp[blobno]];
+-  float postpoint=stereo_threshholds[g->coupling_postpointamp[blobno]];
++  float prepoint=(float)(stereo_threshholds[g->coupling_prepointamp[blobno]]);
++  float postpoint=(float)(stereo_threshholds[g->coupling_postpointamp[blobno]]);
+ #if 0
+   float de=0.1*p->m_val; /* a blend of the AoTuV M2 and M3 code here and below */
+ #endif
+@@ -1059,7 +1059,7 @@ void _vp_couple_quantize_normalize(int blobno,
+ 
+   /* The threshold of a stereo is changed with the size of n */
+   if(n > 1000)
+-    postpoint=stereo_threshholds_limited[g->coupling_postpointamp[blobno]];
++    postpoint=(float)(stereo_threshholds_limited[g->coupling_postpointamp[blobno]]);
+ 
+   raw[0]   = alloca(ch*partition*sizeof(**raw));
+   quant[0] = alloca(ch*partition*sizeof(**quant));
+@@ -1137,7 +1137,7 @@ void _vp_couple_quantize_normalize(int blobno,
+             if(fM[j] || fA[j]){
+               /* lossless coupling */
+ 
+-              reM[j] = fabs(reM[j])+fabs(reA[j]);
++              reM[j] = (float)(fabs(reM[j])+fabs(reA[j]));
+               qeM[j] = qeM[j]+qeA[j];
+               fM[j]=fA[j]=1;
+ 
+@@ -1166,7 +1166,7 @@ void _vp_couple_quantize_normalize(int blobno,
+               if(j<limit-i){
+                 /* dipole */
+                 reM[j] += reA[j];
+-                qeM[j] = fabs(reM[j]);
++                qeM[j] = (float)(fabs(reM[j]));
+               }else{
+ #if 0
+                 /* AoTuV */
+@@ -1185,9 +1185,9 @@ void _vp_couple_quantize_normalize(int blobno,
+ #else
+                 /* elliptical */
+                 if(reM[j]+reA[j]<0){
+-                  reM[j] = - (qeM[j] = fabs(reM[j])+fabs(reA[j]));
++                  reM[j] = - (qeM[j] = (float)(fabs(reM[j])+fabs(reA[j])));
+                 }else{
+-                  reM[j] =   (qeM[j] = fabs(reM[j])+fabs(reA[j]));
++                  reM[j] =   (qeM[j] = (float)(fabs(reM[j])+fabs(reA[j])));
+                 }
+ #endif
+ 
+diff --git a/thirdparty/libvorbis/res0.c b/thirdparty/libvorbis/res0.c
+index 6e008f3..cbdcb7e 100644
+--- a/thirdparty/libvorbis/res0.c
++++ b/thirdparty/libvorbis/res0.c
+@@ -422,7 +422,7 @@ static long **_01class(vorbis_block *vb,vorbis_look_residue *vl,
+ 
+   int partvals=n/samples_per_partition;
+   long **partword=_vorbis_block_alloc(vb,ch*sizeof(*partword));
+-  float scale=100./samples_per_partition;
++  float scale=(float)(100./samples_per_partition);
+ 
+   /* we find the partition type for each partition of each
+      channel.  We'll go back and do the interleaved encoding in a
+@@ -442,7 +442,7 @@ static long **_01class(vorbis_block *vb,vorbis_look_residue *vl,
+         if(abs(in[j][offset+k])>max)max=abs(in[j][offset+k]);
+         ent+=abs(in[j][offset+k]);
+       }
+-      ent*=scale;
++      ent=(int)(ent*scale);
+ 
+       for(k=0;k<possible_partitions-1;k++)
+         if(max<=info->classmetric1[k] &&
+diff --git a/thirdparty/libvorbis/sharedbook.c b/thirdparty/libvorbis/sharedbook.c
+index 1e5d4b3..c8157c3 100644
+--- a/thirdparty/libvorbis/sharedbook.c
++++ b/thirdparty/libvorbis/sharedbook.c
+@@ -50,8 +50,8 @@ long _float32_pack(float val){
+     sign=0x80000000;
+     val= -val;
+   }
+-  exp= floor(log(val)/log(2.f)+.001); /* +epsilon */
+-  mant=rint(ldexp(val,(VQ_FMAN-1)-exp));
++  exp= (long)(floor(log(val)/log(2.f)+.001)); /* +epsilon */
++  mant=(long)(rint(ldexp(val,(VQ_FMAN-1)-exp)));
+   exp=(exp+VQ_FEXP_BIAS)<<VQ_FMAN;
+ 
+   return(sign|exp|mant);
+@@ -70,7 +70,7 @@ float _float32_unpack(long val){
+   if (exp<-63){
+     exp=-63;
+   }
+-  return(ldexp(mant,exp));
++  return((float)(ldexp(mant,exp)));
+ }
+ 
+ /* given a list of word lengths, generate a list of codewords.  Works
+@@ -245,7 +245,7 @@ long _book_maptype1_quantvals(long dim, long entries){
+   if(entries<1){
+     return(0);
+   }
+-  vals=floor(pow((float)entries,1.f/dim));
++  vals=(long)(floor(pow((float)entries,1.f/dim)));
+ 
+   /* the above *should* be reliable, but we'll not assume that FP is
+      ever reliable when bitstream sync is at stake; verify via integer
+@@ -308,8 +308,8 @@ void _book_unquantize(float *r,const dec_codebook *b,ogg_int32_t n,
+         j=(long)(sparsemap?sparsemap[i]&0xffffff:i);
+         for(k=0;k<b->dim;k++){
+           ogg_int32_t index=(j/indexdiv)%quantvals;
+-          float val=b->quantlist[index];
+-          val=fabs(val)*delta+mindel+last;
++          float val=(float)(b->quantlist[index]);
++          val=(float)(fabs(val)*delta+mindel+last);
+           if(b->q_sequencep)last=val;
+           r[i*b->dim+k]=val;
+           indexdiv*=quantvals;
+@@ -321,8 +321,8 @@ void _book_unquantize(float *r,const dec_codebook *b,ogg_int32_t n,
+         float last=0.f;
+         j=(ogg_int32_t)(sparsemap?sparsemap[i]&0xffffff:i);
+         for(k=0;k<b->dim;k++){
+-          float val=b->quantlist[j*b->dim+k];
+-          val=fabs(val)*delta+mindel+last;
++          float val=(float)(b->quantlist[j*b->dim+k]);
++          val=(float)(fabs(val)*delta+mindel+last);
+           if(b->q_sequencep)last=val;
+           r[i*b->dim+k]=val;
+         }
+diff --git a/thirdparty/libvorbis/smallft.c b/thirdparty/libvorbis/smallft.c
+index f93d7bf..abdefae 100644
+--- a/thirdparty/libvorbis/smallft.c
++++ b/thirdparty/libvorbis/smallft.c
+@@ -95,8 +95,8 @@ static void drfti1(int n, float *wa, int *ifac){
+       for (ii=2;ii<ido;ii+=2){
+         fi+=1.f;
+         arg=fi*argld;
+-        wa[i++]=cos(arg);
+-        wa[i++]=sin(arg);
++        wa[i++]=(float)(cos(arg));
++        wa[i++]=(float)(sin(arg));
+       }
+       is+=ido;
+     }
+@@ -279,8 +279,8 @@ static void dradfg(int ido,int ip,int l1,int idl1,float *cc,float *c1,
+   int idp2,ipp2;
+ 
+   arg=tpi/(float)ip;
+-  dcp=cos(arg);
+-  dsp=sin(arg);
++  dcp=(float)(cos(arg));
++  dsp=(float)(sin(arg));
+   ipph=(ip+1)>>1;
+   ipp2=ip;
+   idp2=ido;
+@@ -849,8 +849,8 @@ static void dradbg(int ido,int ip,int l1,int idl1,float *cc,float *c1,
+   t10=ip*ido;
+   t0=l1*ido;
+   arg=tpi/(float)ip;
+-  dcp=cos(arg);
+-  dsp=sin(arg);
++  dcp=(float)(cos(arg));
++  dsp=(float)(sin(arg));
+   nbd=(ido-1)>>1;
+   ipp2=ip;
+   ipph=(ip+1)>>1;
+diff --git a/thirdparty/libvorbis/vorbisenc.c b/thirdparty/libvorbis/vorbisenc.c
+index c453e3a..40e39c3 100644
+--- a/thirdparty/libvorbis/vorbisenc.c
++++ b/thirdparty/libvorbis/vorbisenc.c
+@@ -228,7 +228,7 @@ static void vorbis_encode_floor_setup(vorbis_info *vi,int s,
+ static void vorbis_encode_global_psych_setup(vorbis_info *vi,double s,
+                                             const vorbis_info_psy_global *in,
+                                             const double *x){
+-  int i,is=s;
++  int i,is=(int)(s);
+   double ds=s-is;
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy_global *g=&ci->psy_g_param;
+@@ -245,10 +245,10 @@ static void vorbis_encode_global_psych_setup(vorbis_info *vi,double s,
+ 
+   /* interpolate the trigger threshholds */
+   for(i=0;i<4;i++){
+-    g->preecho_thresh[i]=in[is].preecho_thresh[i]*(1.-ds)+in[is+1].preecho_thresh[i]*ds;
+-    g->postecho_thresh[i]=in[is].postecho_thresh[i]*(1.-ds)+in[is+1].postecho_thresh[i]*ds;
++    g->preecho_thresh[i]=(float)(in[is].preecho_thresh[i]*(1.-ds)+in[is+1].preecho_thresh[i]*ds);
++    g->postecho_thresh[i]=(float)(in[is].postecho_thresh[i]*(1.-ds)+in[is+1].postecho_thresh[i]*ds);
+   }
+-  g->ampmax_att_per_sec=ci->hi.amplitude_track_dBpersec;
++  g->ampmax_att_per_sec=(float)(ci->hi.amplitude_track_dBpersec);
+   return;
+ }
+ 
+@@ -256,7 +256,7 @@ static void vorbis_encode_global_stereo(vorbis_info *vi,
+                                         const highlevel_encode_setup *const hi,
+                                         const adj_stereo *p){
+   double s=hi->stereo_point_setting;
+-  int i,is=s;
++  int i,is=(int)s;
+   double ds=s-is;
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy_global *g=&ci->psy_g_param;
+@@ -268,28 +268,28 @@ static void vorbis_encode_global_stereo(vorbis_info *vi,
+     if(hi->managed){
+       /* interpolate the kHz threshholds */
+       for(i=0;i<PACKETBLOBS;i++){
+-        float kHz=p[is].kHz[i]*(1.-ds)+p[is+1].kHz[i]*ds;
+-        g->coupling_pointlimit[0][i]=kHz*1000./vi->rate*ci->blocksizes[0];
+-        g->coupling_pointlimit[1][i]=kHz*1000./vi->rate*ci->blocksizes[1];
+-        g->coupling_pkHz[i]=kHz;
++        float kHz=(float)(p[is].kHz[i]*(1.-ds)+p[is+1].kHz[i]*ds);
++        g->coupling_pointlimit[0][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[0]);
++        g->coupling_pointlimit[1][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[1]);
++        g->coupling_pkHz[i]=(int)(kHz);
+ 
+-        kHz=p[is].lowpasskHz[i]*(1.-ds)+p[is+1].lowpasskHz[i]*ds;
+-        g->sliding_lowpass[0][i]=kHz*1000./vi->rate*ci->blocksizes[0];
+-        g->sliding_lowpass[1][i]=kHz*1000./vi->rate*ci->blocksizes[1];
++        kHz=(float)(p[is].lowpasskHz[i]*(1.-ds)+p[is+1].lowpasskHz[i]*ds);
++        g->sliding_lowpass[0][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[0]);
++        g->sliding_lowpass[1][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[1]);
+ 
+       }
+     }else{
+-      float kHz=p[is].kHz[PACKETBLOBS/2]*(1.-ds)+p[is+1].kHz[PACKETBLOBS/2]*ds;
++      float kHz=(float)(p[is].kHz[PACKETBLOBS/2]*(1.-ds)+p[is+1].kHz[PACKETBLOBS/2]*ds);
+       for(i=0;i<PACKETBLOBS;i++){
+-        g->coupling_pointlimit[0][i]=kHz*1000./vi->rate*ci->blocksizes[0];
+-        g->coupling_pointlimit[1][i]=kHz*1000./vi->rate*ci->blocksizes[1];
+-        g->coupling_pkHz[i]=kHz;
++        g->coupling_pointlimit[0][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[0]);
++        g->coupling_pointlimit[1][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[1]);
++        g->coupling_pkHz[i]=(int)(kHz);
+       }
+ 
+-      kHz=p[is].lowpasskHz[PACKETBLOBS/2]*(1.-ds)+p[is+1].lowpasskHz[PACKETBLOBS/2]*ds;
++      kHz=(float)(p[is].lowpasskHz[PACKETBLOBS/2]*(1.-ds)+p[is+1].lowpasskHz[PACKETBLOBS/2]*ds);
+       for(i=0;i<PACKETBLOBS;i++){
+-        g->sliding_lowpass[0][i]=kHz*1000./vi->rate*ci->blocksizes[0];
+-        g->sliding_lowpass[1][i]=kHz*1000./vi->rate*ci->blocksizes[1];
++        g->sliding_lowpass[0][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[0]);
++        g->sliding_lowpass[1][i]=(int)(kHz*1000./vi->rate*ci->blocksizes[1]);
+       }
+     }
+   }else{
+@@ -309,7 +309,7 @@ static void vorbis_encode_psyset_setup(vorbis_info *vi,double s,
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy *p=ci->psy_param[block];
+   highlevel_encode_setup *hi=&ci->hi;
+-  int is=s;
++  int is=(int)(s);
+ 
+   if(block>=ci->psys)
+     ci->psys=block+1;
+@@ -335,23 +335,23 @@ static void vorbis_encode_tonemask_setup(vorbis_info *vi,double s,int block,
+                                          const att3 *att,
+                                          const int  *max,
+                                          const vp_adjblock *in){
+-  int i,is=s;
++  int i,is=(int)(s);
+   double ds=s-is;
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy *p=ci->psy_param[block];
+ 
+   /* 0 and 2 are only used by bitmanagement, but there's no harm to always
+      filling the values in here */
+-  p->tone_masteratt[0]=att[is].att[0]*(1.-ds)+att[is+1].att[0]*ds;
+-  p->tone_masteratt[1]=att[is].att[1]*(1.-ds)+att[is+1].att[1]*ds;
+-  p->tone_masteratt[2]=att[is].att[2]*(1.-ds)+att[is+1].att[2]*ds;
+-  p->tone_centerboost=att[is].boost*(1.-ds)+att[is+1].boost*ds;
+-  p->tone_decay=att[is].decay*(1.-ds)+att[is+1].decay*ds;
++  p->tone_masteratt[0]=(float)(att[is].att[0]*(1.-ds)+att[is+1].att[0]*ds);
++  p->tone_masteratt[1]=(float)(att[is].att[1]*(1.-ds)+att[is+1].att[1]*ds);
++  p->tone_masteratt[2]=(float)(att[is].att[2]*(1.-ds)+att[is+1].att[2]*ds);
++  p->tone_centerboost=(float)(att[is].boost*(1.-ds)+att[is+1].boost*ds);
++  p->tone_decay=(float)(att[is].decay*(1.-ds)+att[is+1].decay*ds);
+ 
+-  p->max_curve_dB=max[is]*(1.-ds)+max[is+1]*ds;
++  p->max_curve_dB=(float)(max[is]*(1.-ds)+max[is+1]*ds);
+ 
+   for(i=0;i<P_BANDS;i++)
+-    p->toneatt[i]=in[is].block[i]*(1.-ds)+in[is+1].block[i]*ds;
++    p->toneatt[i]=(float)(in[is].block[i]*(1.-ds)+in[is+1].block[i]*ds);
+   return;
+ }
+ 
+@@ -359,7 +359,7 @@ static void vorbis_encode_tonemask_setup(vorbis_info *vi,double s,int block,
+ static void vorbis_encode_compand_setup(vorbis_info *vi,double s,int block,
+                                         const compandblock *in,
+                                         const double *x){
+-  int i,is=s;
++  int i,is=(int)(s);
+   double ds=s-is;
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy *p=ci->psy_param[block];
+@@ -374,18 +374,18 @@ static void vorbis_encode_compand_setup(vorbis_info *vi,double s,int block,
+ 
+   /* interpolate the compander settings */
+   for(i=0;i<NOISE_COMPAND_LEVELS;i++)
+-    p->noisecompand[i]=in[is].data[i]*(1.-ds)+in[is+1].data[i]*ds;
++    p->noisecompand[i]=(float)(in[is].data[i]*(1.-ds)+in[is+1].data[i]*ds);
+   return;
+ }
+ 
+ static void vorbis_encode_peak_setup(vorbis_info *vi,double s,int block,
+                                     const int *suppress){
+-  int is=s;
++  int is=(int)(s);
+   double ds=s-is;
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy *p=ci->psy_param[block];
+ 
+-  p->tone_abs_limit=suppress[is]*(1.-ds)+suppress[is+1]*ds;
++  p->tone_abs_limit=(float)(suppress[is]*(1.-ds)+suppress[is+1]*ds);
+ 
+   return;
+ }
+@@ -395,26 +395,26 @@ static void vorbis_encode_noisebias_setup(vorbis_info *vi,double s,int block,
+                                          const noise3 *in,
+                                          const noiseguard *guard,
+                                          double userbias){
+-  int i,is=s,j;
++  int i,is=(int)(s),j;
+   double ds=s-is;
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy *p=ci->psy_param[block];
+ 
+-  p->noisemaxsupp=suppress[is]*(1.-ds)+suppress[is+1]*ds;
++  p->noisemaxsupp=(float)(suppress[is]*(1.-ds)+suppress[is+1]*ds);
+   p->noisewindowlomin=guard[block].lo;
+   p->noisewindowhimin=guard[block].hi;
+   p->noisewindowfixed=guard[block].fixed;
+ 
+   for(j=0;j<P_NOISECURVES;j++)
+     for(i=0;i<P_BANDS;i++)
+-      p->noiseoff[j][i]=in[is].data[j][i]*(1.-ds)+in[is+1].data[j][i]*ds;
++      p->noiseoff[j][i]=(float)(in[is].data[j][i]*(1.-ds)+in[is+1].data[j][i]*ds);
+ 
+   /* impulse blocks may take a user specified bias to boost the
+      nominal/high noise encoding depth */
+   for(j=0;j<P_NOISECURVES;j++){
+     float min=p->noiseoff[j][0]+6; /* the lowest it can go */
+     for(i=0;i<P_BANDS;i++){
+-      p->noiseoff[j][i]+=userbias;
++      p->noiseoff[j][i]=(float)(p->noiseoff[j][i]+userbias);
+       if(p->noiseoff[j][i]<min)p->noiseoff[j][i]=min;
+     }
+   }
+@@ -426,8 +426,8 @@ static void vorbis_encode_ath_setup(vorbis_info *vi,int block){
+   codec_setup_info *ci=vi->codec_setup;
+   vorbis_info_psy *p=ci->psy_param[block];
+ 
+-  p->ath_adjatt=ci->hi.ath_floating_dB;
+-  p->ath_maxatt=ci->hi.ath_absolute_dB;
++  p->ath_adjatt=(float)(ci->hi.ath_floating_dB);
++  p->ath_maxatt=(float)(ci->hi.ath_absolute_dB);
+   return;
+ }
+ 
+@@ -444,7 +444,7 @@ static void vorbis_encode_blocksize_setup(vorbis_info *vi,double s,
+                                          const int *shortb,const int *longb){
+ 
+   codec_setup_info *ci=vi->codec_setup;
+-  int is=s;
++  int is=(int)(s);
+ 
+   int blockshort=shortb[is];
+   int blocklong=longb[is];
+@@ -526,7 +526,7 @@ static void vorbis_encode_residue_setup(vorbis_info *vi,
+     /* in the floor, the granularity can be very fine; it doesn't alter
+        the encoding structure, only the samples used to fit the floor
+        approximation */
+-    f->n=freq/nyq*blocksize;
++    f->n=(int)(freq/nyq*blocksize);
+ 
+     /* this res may by limited by the maximum pointlimit of the mode,
+        not the lowpass. the floor is always lowpass limited. */
+@@ -590,7 +590,7 @@ static void vorbis_encode_map_n_res_setup(vorbis_info *vi,double s,
+                                           const vorbis_mapping_template *maps){
+ 
+   codec_setup_info *ci=vi->codec_setup;
+-  int i,j,is=s,modes=2;
++  int i,j,is=(int)(s),modes=2;
+   const vorbis_info_mapping0 *map=maps[is].map;
+   const vorbis_info_mode *mode=_mode_template;
+   const vorbis_residue_template *res=maps[is].res;
+@@ -619,7 +619,7 @@ static double setting_to_approx_bitrate(vorbis_info *vi){
+   codec_setup_info *ci=vi->codec_setup;
+   highlevel_encode_setup *hi=&ci->hi;
+   ve_setup_data_template *setup=(ve_setup_data_template *)hi->setup;
+-  int is=hi->base_setting;
++  int is=(int)(hi->base_setting);
+   double ds=hi->base_setting-is;
+   int ch=vi->channels;
+   const double *r=setup->rate_mapping;
+@@ -656,9 +656,9 @@ static const void *get_setup_template(long ch,long srate,
+         if(j==mappings)
+           *base_setting=j-.001;
+         else{
+-          float low=map[j];
+-          float high=map[j+1];
+-          float del=(req-low)/(high-low);
++          float low=(float)map[j];
++          float high=(float)map[j+1];
++          float del=(float)((req-low)/(high-low));
+           if(del>1-FLT_EPSILON)del=1-FLT_EPSILON;
+           *base_setting=j+(double)del;
+         }
+@@ -716,7 +716,7 @@ int vorbis_encode_setup_init(vorbis_info *vi){
+   /* floor setup; choose proper floor params.  Allocated on the floor
+      stack in order; if we alloc only a single long floor, it's 0 */
+   for(i=0;i<setup->floor_mappings;i++)
+-    vorbis_encode_floor_setup(vi,hi->base_setting,
++    vorbis_encode_floor_setup(vi,(int)(hi->base_setting),
+                               setup->floor_books,
+                               setup->floor_params,
+                               setup->floor_mapping_list[i]);
+@@ -833,15 +833,15 @@ int vorbis_encode_setup_init(vorbis_info *vi){
+   if(hi->bitrate_av>0)
+     vi->bitrate_nominal=hi->bitrate_av;
+   else{
+-    vi->bitrate_nominal=setting_to_approx_bitrate(vi);
++    vi->bitrate_nominal=(long)(setting_to_approx_bitrate(vi));
+   }
+ 
+   vi->bitrate_lower=hi->bitrate_min;
+   vi->bitrate_upper=hi->bitrate_max;
+   if(hi->bitrate_av)
+-    vi->bitrate_window=(double)hi->bitrate_reservoir/hi->bitrate_av;
++    vi->bitrate_window=(long)((double)hi->bitrate_reservoir/hi->bitrate_av);
+   else
+-    vi->bitrate_window=0.;
++    vi->bitrate_window=0;
+ 
+   if(hi->managed){
+     ci->bi.avg_rate=hi->bitrate_av;
+@@ -876,7 +876,7 @@ static void vorbis_encode_setup_setting(vorbis_info *vi,
+   hi->impulse_block_p=1;
+   hi->noise_normalize_p=1;
+ 
+-  is=hi->base_setting;
++  is=(int)(hi->base_setting);
+   ds=hi->base_setting-is;
+ 
+   hi->stereo_point_setting=hi->base_setting;
+@@ -912,8 +912,8 @@ int vorbis_encode_setup_vbr(vorbis_info *vi,
+   ci=vi->codec_setup;
+   hi=&ci->hi;
+ 
+-  quality+=.0000001;
+-  if(quality>=1.)quality=.9999;
++  quality=(float)(quality+.0000001);
++  if(quality>=1.)quality=(float)(.9999);
+ 
+   hi->req=quality;
+   hi->setup=get_setup_template(channels,rate,quality,0,&hi->base_setting);
+@@ -956,7 +956,7 @@ int vorbis_encode_setup_managed(vorbis_info *vi,
+ 
+   codec_setup_info *ci;
+   highlevel_encode_setup *hi;
+-  double tnominal;
++  long tnominal;
+   if(rate<=0) return OV_EINVAL;
+ 
+   ci=vi->codec_setup;
+@@ -966,9 +966,9 @@ int vorbis_encode_setup_managed(vorbis_info *vi,
+   if(nominal_bitrate<=0.){
+     if(max_bitrate>0.){
+       if(min_bitrate>0.)
+-        nominal_bitrate=(max_bitrate+min_bitrate)*.5;
++        nominal_bitrate=(long)((max_bitrate+min_bitrate)*.5);
+       else
+-        nominal_bitrate=max_bitrate*.875;
++        nominal_bitrate=(long)(max_bitrate*.875);
+     }else{
+       if(min_bitrate>0.){
+         nominal_bitrate=min_bitrate;
+@@ -978,7 +978,7 @@ int vorbis_encode_setup_managed(vorbis_info *vi,
+     }
+   }
+ 
+-  hi->req=nominal_bitrate;
++  hi->req=(float)(nominal_bitrate);
+   hi->setup=get_setup_template(channels,rate,nominal_bitrate,1,&hi->base_setting);
+   if(!hi->setup)return OV_EIMPL;
+ 
+@@ -1073,7 +1073,7 @@ int vorbis_encode_ctl(vorbis_info *vi,int number,void *arg){
+         if(ai==NULL){
+           hi->bitrate_av=0;
+         }else{
+-          hi->bitrate_av=(ai->bitrate_av_lo+ai->bitrate_av_hi)*.5;
++          hi->bitrate_av=(long)((ai->bitrate_av_lo+ai->bitrate_av_hi)*.5);
+         }
+       }
+       return(0);
+@@ -1088,11 +1088,11 @@ int vorbis_encode_ctl(vorbis_info *vi,int number,void *arg){
+         }else{
+           hi->bitrate_min=ai->bitrate_hard_min;
+           hi->bitrate_max=ai->bitrate_hard_max;
+-          hi->bitrate_reservoir=ai->bitrate_hard_window*
+-            (hi->bitrate_max+hi->bitrate_min)*.5;
++          hi->bitrate_reservoir=(long)(ai->bitrate_hard_window*
++            (hi->bitrate_max+hi->bitrate_min)*.5);
+         }
+         if(hi->bitrate_reservoir<128.)
+-          hi->bitrate_reservoir=128.;
++          hi->bitrate_reservoir=128;
+       }
+       return(0);
+ 
+diff --git a/thirdparty/libvorbis/vorbisfile.c b/thirdparty/libvorbis/vorbisfile.c
+index 3f473cb..fdb8928 100644
+--- a/thirdparty/libvorbis/vorbisfile.c
++++ b/thirdparty/libvorbis/vorbisfile.c
+@@ -68,7 +68,8 @@ static long _get_data(OggVorbis_File *vf){
+   if(!(vf->callbacks.read_func))return(-1);
+   if(vf->datasource){
+     char *buffer=ogg_sync_buffer(&vf->oy,READSIZE);
+-    long bytes=(vf->callbacks.read_func)(buffer,1,READSIZE,vf->datasource);
++    /* read_func returns at most READSIZE items of 1 byte */
++    long bytes=(long)((vf->callbacks.read_func)(buffer,1,READSIZE,vf->datasource));
+     if(bytes>0)ogg_sync_wrote(&vf->oy,bytes);
+     if(bytes==0 && errno)return(-1);
+     return(bytes);
+@@ -229,7 +230,7 @@ static ogg_int64_t _get_prev_page_serial(OggVorbis_File *vf, ogg_int64_t begin,
+ 
+   ogg_int64_t prefoffset=-1;
+   ogg_int64_t offset=-1;
+-  ogg_int64_t ret_serialno=-1;
++  int ret_serialno=-1;
+   ogg_int64_t ret_gran=-1;
+ 
+   while(offset==-1){
+@@ -483,7 +484,8 @@ static int _bisect_forward_serialno(OggVorbis_File *vf,
+   ogg_int64_t next=end;
+   ogg_int64_t searchgran=-1;
+   ogg_page og;
+-  ogg_int64_t ret,last;
++  int ret;
++  ogg_int64_t last;
+   int serialno = vf->os.serialno;
+ 
+   /* invariants:
+@@ -641,7 +643,7 @@ static int _open_seekable2(OggVorbis_File *vf){
+      we're lucky the last vorbis page of this link as most OggVorbis
+      files will contain a single logical bitstream */
+   end=_get_prev_page_serial(vf,vf->end,vf->serialnos+2,vf->serialnos[1],&endserial,&endgran);
+-  if(end<0)return(end);
++  if(end<0)return((int)(end)); /* a negative OV_ error code */
+ 
+   /* now determine bitstream structure recursively */
+   if(_bisect_forward_serialno(vf,0,dataoffset,end,endgran,endserial,
+@@ -1122,12 +1124,12 @@ long ov_bitrate(OggVorbis_File *vf,int i){
+      * gcc 3.x on x86 miscompiled this at optimisation level 2 and above,
+      * so this is slightly transformed to make it work.
+      */
+-    br = bits/ov_time_total(vf,-1);
+-    return(rint(br));
++    br = (float)(bits/ov_time_total(vf,-1));
++    return((long)(rint(br)));
+   }else{
+     if(vf->seekable){
+       /* return the actual bitrate */
+-      return(rint((vf->offsets[i+1]-vf->dataoffsets[i])*8/ov_time_total(vf,i)));
++      return((long)(rint((vf->offsets[i+1]-vf->dataoffsets[i])*8/ov_time_total(vf,i))));
+     }else{
+       /* return nominal if set */
+       if(vf->vi[i].bitrate_nominal>0){
+@@ -1155,7 +1157,7 @@ long ov_bitrate_instant(OggVorbis_File *vf){
+   long ret;
+   if(vf->ready_state<OPENED)return(OV_EINVAL);
+   if(vf->samptrack==0)return(OV_FALSE);
+-  ret=vf->bittrack/vf->samptrack*vf->vi[link].rate+.5;
++  ret=(long)(vf->bittrack/vf->samptrack*vf->vi[link].rate+.5);
+   vf->bittrack=0.f;
+   vf->samptrack=0.f;
+   return(ret);
+@@ -1772,7 +1774,7 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
+       ogg_int64_t target=(pos-vf->pcm_offset)>>hs;
+       long samples=vorbis_synthesis_pcmout(&vf->vd,NULL);
+ 
+-      if(samples>target)samples=target;
++      if(samples>target)samples=(long)(target);
+       vorbis_synthesis_read(&vf->vd,samples);
+       vf->pcm_offset+=samples<<hs;
+ 
+@@ -1809,7 +1811,7 @@ int ov_time_seek(OggVorbis_File *vf,double seconds){
+ 
+   /* enough information to convert time offset to pcm offset */
+   {
+-    ogg_int64_t target=pcm_total+(seconds-time_total)*vf->vi[link].rate;
++    ogg_int64_t target=(ogg_int64_t)(pcm_total+(seconds-time_total)*vf->vi[link].rate);
+     return(ov_pcm_seek(vf,target));
+   }
+ }
+@@ -1839,7 +1841,7 @@ int ov_time_seek_page(OggVorbis_File *vf,double seconds){
+ 
+   /* enough information to convert time offset to pcm offset */
+   {
+-    ogg_int64_t target=pcm_total+(seconds-time_total)*vf->vi[link].rate;
++    ogg_int64_t target=(ogg_int64_t)(pcm_total+(seconds-time_total)*vf->vi[link].rate);
+     return(ov_pcm_seek_page(vf,target));
+   }
+ }
+@@ -2024,7 +2026,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+             val=vorbis_ftoi(pcm[i][j]*128.f);
+             if(val>127)val=127;
+             else if(val<-128)val=-128;
+-            *buffer++=val+off;
++            *buffer++=(char)(val+off);
+           }
+         vorbis_fpu_restore(fpu);
+       }else{
+@@ -2041,7 +2043,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+                 val=vorbis_ftoi(src[j]*32768.f);
+                 if(val>32767)val=32767;
+                 else if(val<-32768)val=-32768;
+-                *dest=val;
++                *dest=(short)(val);
+                 dest+=channels;
+               }
+             }
+@@ -2057,7 +2059,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+                 val=vorbis_ftoi(src[j]*32768.f);
+                 if(val>32767)val=32767;
+                 else if(val<-32768)val=-32768;
+-                *dest=val+off;
++                *dest=(short)(val+off);
+                 dest+=channels;
+               }
+             }
+@@ -2073,7 +2075,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+               if(val>32767)val=32767;
+               else if(val<-32768)val=-32768;
+               val+=off;
+-              *buffer++=(val>>8);
++              *buffer++=(char)(val>>8);
+               *buffer++=(val&0xff);
+             }
+           vorbis_fpu_restore(fpu);
+@@ -2088,7 +2090,7 @@ long ov_read_filter(OggVorbis_File *vf,char *buffer,int length,
+               else if(sval<-32768)sval=-32768;
+               sval+=off;
+               *buffer++=(sval&0xff);
+-              *buffer++=(sval>>8);
++              *buffer++=(char)(sval>>8);
+                   }
+           vorbis_fpu_restore(fpu);
+ 
+@@ -2178,7 +2180,7 @@ static void _ov_splice(float **pcm,float **lappcm,
+ 
+     for(i=0;i<n;i++){
+       float wd=w[i]*w[i];
+-      float ws=1.-wd;
++      float ws=(float)(1.-wd);
+       d[i]=d[i]*wd + s[i]*ws;
+     }
+   }

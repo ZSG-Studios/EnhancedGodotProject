@@ -1,0 +1,28 @@
+diff --git a/thirdparty/graphite/src/FeatureMap.cpp b/thirdparty/graphite/src/FeatureMap.cpp
+index 992be0554..11c08eb81 100644
+--- a/thirdparty/graphite/src/FeatureMap.cpp
++++ b/thirdparty/graphite/src/FeatureMap.cpp
+@@ -60,7 +60,7 @@ FeatureRef::FeatureRef(const Face & face,
+   m_flags(flags)
+ {
+     const uint8 need_bits = bit_set_count(m_mask);
+-    m_index = (bits_offset + need_bits) / SIZEOF_CHUNK;
++    m_index = static_cast<uint16>((bits_offset + need_bits) / SIZEOF_CHUNK);  // at most 2048
+     if (m_index > bits_offset / SIZEOF_CHUNK)
+         bits_offset = m_index*SIZEOF_CHUNK;
+     m_bits = bits_offset % SIZEOF_CHUNK;
+diff --git a/thirdparty/graphite/src/inc/FeatureMap.h b/thirdparty/graphite/src/inc/FeatureMap.h
+index a98008f73..0487a464c 100644
+--- a/thirdparty/graphite/src/inc/FeatureMap.h
++++ b/thirdparty/graphite/src/inc/FeatureMap.h
+@@ -72,8 +72,8 @@ private:
+     uint16  m_nameid,           // Name table id for feature name
+             m_numSet;           // number of values (number of entries in m_nameValues)
+     flags_t m_flags;            // feature flags see FeatureRef::flags_t.
+-    byte    m_bits,             // how many bits to shift the value into place
+-            m_index;            // index into the array to find the ulong to mask
++    byte    m_bits;             // how many bits to shift the value into place
++    uint16  m_index;            // index into the array to find the ulong to mask
+ 
+ private:        //unimplemented
+     FeatureRef& operator=(const FeatureRef&);

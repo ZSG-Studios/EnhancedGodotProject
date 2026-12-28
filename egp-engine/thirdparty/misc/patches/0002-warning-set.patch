@@ -1,0 +1,105 @@
+diff --git a/thirdparty/misc/fastlz.c b/thirdparty/misc/fastlz.c
+--- a/thirdparty/misc/fastlz.c
++++ b/thirdparty/misc/fastlz.c
+@@ -24,9 +24,6 @@
+ #include "fastlz.h"
+
+ #include <stdint.h>
+-
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+
+ /*
+  * Give hints to the compiler for branch prediction optimization.
+@@ -81,10 +78,13 @@
+         break;
+       case 3:
+         *dest++ = *src++;
++        /* fall through */
+       case 2:
+         *dest++ = *src++;
++        /* fall through */
+       case 1:
+         *dest++ = *src++;
++        /* fall through */
+       case 0:
+         break;
+     }
+@@ -504,5 +504,3 @@
+
+   return 0;
+ }
+-
+-#pragma GCC diagnostic pop
+diff --git a/thirdparty/misc/polypartition.cpp b/thirdparty/misc/polypartition.cpp
+--- a/thirdparty/misc/polypartition.cpp
++++ b/thirdparty/misc/polypartition.cpp
+@@ -44,10 +44,10 @@
+   points = NULL;
+ }
+
+-void TPPLPoly::Init(long numpoints) {
++void TPPLPoly::Init(long p_numpoints) {
+   Clear();
+-  this->numpoints = numpoints;
+-  points = new TPPLPoint[numpoints];
++  this->numpoints = p_numpoints;
++  points = new TPPLPoint[p_numpoints];
+ }
+
+ void TPPLPoly::Triangle(TPPLPoint &p1, TPPLPoint &p2, TPPLPoint &p3) {
+@@ -1629,9 +1629,9 @@
+   return false;
+ }
+
+-bool TPPLPartition::ScanLineEdge::IsConvex(const TPPLPoint &p1, const TPPLPoint &p2, const TPPLPoint &p3) const {
++bool TPPLPartition::ScanLineEdge::IsConvex(const TPPLPoint &a, const TPPLPoint &b, const TPPLPoint &c) const {
+   tppl_float tmp;
+-  tmp = (p3.y - p1.y) * (p2.x - p1.x) - (p3.x - p1.x) * (p2.y - p1.y);
++  tmp = (c.y - a.y) * (b.x - a.x) - (c.x - a.x) * (b.y - a.y);
+   if (tmp > 0) {
+     return 1;
+   }
+diff --git a/thirdparty/misc/polypartition.h b/thirdparty/misc/polypartition.h
+--- a/thirdparty/misc/polypartition.h
++++ b/thirdparty/misc/polypartition.h
+@@ -102,7 +102,7 @@
+   void Clear();
+
+   // Inits the polygon with numpoints vertices.
+-  void Init(long numpoints);
++  void Init(long p_numpoints);
+
+   // Creates a triangle with points p1, p2, and p3.
+   void Triangle(TPPLPoint &p1, TPPLPoint &p2, TPPLPoint &p3);
+@@ -199,7 +199,7 @@
+     // Determines if the edge is to the left of another edge.
+     bool operator<(const ScanLineEdge &other) const;
+
+-    bool IsConvex(const TPPLPoint &p1, const TPPLPoint &p2, const TPPLPoint &p3) const;
++    bool IsConvex(const TPPLPoint &a, const TPPLPoint &b, const TPPLPoint &c) const;
+   };
+
+   // Standard helper functions.
+diff --git a/thirdparty/misc/smaz.c b/thirdparty/misc/smaz.c
+index a4d60c7a9..422455a46 100644
+--- a/thirdparty/misc/smaz.c
++++ b/thirdparty/misc/smaz.c
+@@ -65,7 +65,7 @@ static const char *Smaz_cb[241] = {
+ };
+ 
+ /* Reverse compression codebook, used for decompression */
+-static char *Smaz_rcb[254] = {
++static const char *Smaz_rcb[254] = {
+ " ", "the", "e", "t", "a", "of", "o", "and", "i", "n", "s", "e ", "r", " th",
+ " t", "in", "he", "th", "h", "he ", "to", "\r\n", "l", "s ", "d", " a", "an",
+ "er", "c", " o", "d ", "on", " of", "re", "of ", "t ", ", ", "is", "u", "at",
+@@ -97,7 +97,7 @@ int smaz_compress(const char *in, int inlen, char *out, int outlen) {
+     while(inlen) {
+         int j = 7, needed;
+         char *flush = NULL;
+-        char *slot;
++        const char *slot;
+ 
+         h1 = h2 = in[0]<<3;
+         if (inlen > 1) h2 += in[1];

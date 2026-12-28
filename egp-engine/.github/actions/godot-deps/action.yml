@@ -1,0 +1,23 @@
+name: Setup Python and xmake
+description: Select Python and hash-verify the pinned isolated xmake client.
+inputs:
+  python-version:
+    description: Python version for authored generators.
+    default: 3.x
+  python-arch:
+    description: Python architecture.
+    default: x64
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+        architecture: ${{ inputs.python-arch }}
+    - name: Setup pinned xmake
+      shell: bash
+      run: python "$GITHUB_ACTION_PATH/bootstrap.py"
+    - name: Setup problem matchers
+      shell: bash
+      run: echo ::add-matcher::misc/utility/problem-matchers.json

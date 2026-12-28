@@ -1,0 +1,682 @@
+diff --git a/thirdparty/icu4c/common/localematcher.cpp b/thirdparty/icu4c/common/localematcher.cpp
+index f9cd9354c..aa61e6084 100644
+--- a/thirdparty/icu4c/common/localematcher.cpp
++++ b/thirdparty/icu4c/common/localematcher.cpp
+@@ -561,9 +561,9 @@ LocaleMatcher& LocaleMatcher::operator=(LocaleMatcher&& src) noexcept U_LIFETIME
+ 
+ class LocaleLsrIterator {
+ public:
+-    LocaleLsrIterator(const LikelySubtags &likelySubtags, Locale::Iterator &locales,
+-                      ULocMatchLifetime lifetime) :
+-            likelySubtags(likelySubtags), locales(locales), lifetime(lifetime) {}
++    LocaleLsrIterator(const LikelySubtags &likelySubtags_, Locale::Iterator &locales_,
++                      ULocMatchLifetime lifetime_) :
++            likelySubtags(likelySubtags_), locales(locales_), lifetime(lifetime_) {}
+ 
+     ~LocaleLsrIterator() {
+         if (lifetime == ULOCMATCH_TEMPORARY_LOCALES) {
+diff --git a/thirdparty/icu4c/common/localeprioritylist.h b/thirdparty/icu4c/common/localeprioritylist.h
+index 41e9d3ea0..11522cac5 100644
+--- a/thirdparty/icu4c/common/localeprioritylist.h
++++ b/thirdparty/icu4c/common/localeprioritylist.h
+@@ -73,7 +73,7 @@ public:
+     private:
+         friend class LocalePriorityList;
+ 
+-        Iterator(const LocalePriorityList &list) : list(list), length(list.getLength()) {}
++        Iterator(const LocalePriorityList &list_) : list(list_), length(list_.getLength()) {}
+ 
+         const LocalePriorityList &list;
+         int32_t index = 0;
+diff --git a/thirdparty/icu4c/common/locid.cpp b/thirdparty/icu4c/common/locid.cpp
+index 942eb4c18..cd306c3bc 100644
+--- a/thirdparty/icu4c/common/locid.cpp
++++ b/thirdparty/icu4c/common/locid.cpp
+@@ -258,17 +258,17 @@ void copyToArray(std::string_view sv, T* that) {
+ 
+ U_NAMESPACE_BEGIN
+ 
+-void Locale::Nest::init(std::string_view language,
+-                        std::string_view script,
+-                        std::string_view region,
+-                        uint8_t variantBegin) {
+-    copyToArray<&Nest::language>(language, this);
+-    copyToArray<&Nest::script>(script, this);
+-    copyToArray<&Nest::region>(region, this);
+-    this->variantBegin = variantBegin;
++void Locale::Nest::init(std::string_view language_,
++                        std::string_view script_,
++                        std::string_view region_,
++                        uint8_t variantBegin_) {
++    copyToArray<&Nest::language>(language_, this);
++    copyToArray<&Nest::script>(script_, this);
++    copyToArray<&Nest::region>(region_, this);
++    this->variantBegin = variantBegin_;
+ }
+ 
+-Locale::Nest::Nest(Heap&& heap, uint8_t variantBegin) {
++Locale::Nest::Nest(Heap&& heap, uint8_t variantBegin_) {
+     // When moving from Heap to Nest the language field can be left untouched
+     // (as it has the same offset in both) and only the script and region fields
+     // need to be copied to their new locations, which is safe to do because the
+@@ -282,7 +282,7 @@ Locale::Nest::Nest(Heap&& heap, uint8_t variantBegin) {
+ #endif
+     copyToArray<&Nest::script>(heap.script, this);
+     copyToArray<&Nest::region>(heap.region, this);
+-    this->variantBegin = variantBegin;
++    this->variantBegin = variantBegin_;
+     *this->baseName = '\0';
+ }
+ 
+@@ -304,7 +304,7 @@ struct Locale::Heap::Alloc : public UMemory {
+         return baseName.data();
+     }
+ 
+-    Alloc(int32_t variantBegin) : fullName(), baseName(), variantBegin(variantBegin) {}
++    Alloc(int32_t variantBegin_) : fullName(), baseName(), variantBegin(variantBegin_) {}
+ 
+     Alloc(const Alloc& other, UErrorCode& status)
+         : fullName(), baseName(), variantBegin(other.variantBegin) {
+@@ -335,18 +335,18 @@ const char* Locale::Heap::getVariant() const U_LIFETIME_BOUND { return ptr->getV
+ const char* Locale::Heap::getFullName() const U_LIFETIME_BOUND { return ptr->getFullName(); }
+ const char* Locale::Heap::getBaseName() const U_LIFETIME_BOUND { return ptr->getBaseName(); }
+ 
+-Locale::Heap::Heap(std::string_view language,
+-                   std::string_view script,
+-                   std::string_view region,
++Locale::Heap::Heap(std::string_view language_,
++                   std::string_view script_,
++                   std::string_view region_,
+                    int32_t variantBegin) {
+     ptr = new Alloc(variantBegin);
+     if (ptr == nullptr) {
+         type = eBOGUS;
+     } else {
+         type = eHEAP;
+-        copyToArray<&Heap::language>(language, this);
+-        copyToArray<&Heap::script>(script, this);
+-        copyToArray<&Heap::region>(region, this);
++        copyToArray<&Heap::language>(language_, this);
++        copyToArray<&Heap::script>(script_, this);
++        copyToArray<&Heap::region>(region_, this);
+     }
+ }
+ 
+@@ -397,16 +397,16 @@ auto Locale::Payload::visit(BogusFn bogusFn, NestFn nestFn, HeapFn heapFn, Args.
+ 
+ void Locale::Payload::copy(const Payload& other) {
+     other.visit([](Payload*) {},
+-                [](const Nest& nest, Payload* dst) { dst->nest = nest; },
+-                [](const Heap& heap, Payload* dst) { dst->heap = heap; },
++                [](const Nest& srcNest, Payload* dst) { dst->nest = srcNest; },
++                [](const Heap& srcHeap, Payload* dst) { dst->heap = srcHeap; },
+                 this);
+ }
+ 
+ void Locale::Payload::move(Payload&& other) noexcept {
+     other.visit(
+         [](Payload*) {},
+-        [](const Nest& nest, Payload* dst) { dst->nest = nest; },
+-        [](const Heap& heap, Payload* dst) { dst->heap = std::move(const_cast<Heap&>(heap)); },
++        [](const Nest& srcNest, Payload* dst) { dst->nest = srcNest; },
++        [](const Heap& srcHeap, Payload* dst) { dst->heap = std::move(const_cast<Heap&>(srcHeap)); },
+         this);
+ }
+ 
+@@ -780,13 +780,13 @@ private:
+               CharStringMap territoryMap,
+               CharStringMap variantMap,
+               CharStringMap subdivisionMap,
+-              CharString* strings)
++              CharString* strings_)
+         : language(std::move(languageMap)),
+           script(std::move(scriptMap)),
+           territory(std::move(territoryMap)),
+           variant(std::move(variantMap)),
+           subdivision(std::move(subdivisionMap)),
+-          strings(strings) {
++          strings(strings_) {
+     }
+ 
+     ~AliasData() {
+@@ -1299,14 +1299,14 @@ private:
+ 
+ CharString&
+ AliasReplacer::generateKey(
+-        const char* language, const char* region, const char* variant,
++        const char* language_, const char* region_, const char* variant,
+         CharString& out U_LIFETIME_BOUND, UErrorCode& status)
+ {
+     if (U_FAILURE(status)) { return out; }
+-    out.append(language, status);
+-    if (notEmpty(region)) {
++    out.append(language_, status);
++    if (notEmpty(region_)) {
+         out.append(SEP_CHAR, status)
+-            .append(region, status);
++            .append(region_, status);
+     }
+     if (notEmpty(variant)) {
+        out.append(SEP_CHAR, status)
+@@ -1339,13 +1339,13 @@ AliasReplacer::parseLanguageReplacement(
+     // We have multiple field so we have to allocate and parse
+     auto str = prv::make_unique<CharString>(
+         replacement, static_cast<int32_t>(uprv_strlen(replacement)), status, status);
+-    char* data = str->data();
++    char* fieldData = str->data();
+     toBeFreed.adoptElement(str.release(), status);
+     if (U_FAILURE(status)) {
+         return;
+     }
+-    replacedLanguage = (const char*) data;
+-    char* endOfField = uprv_strchr(data, '_');
++    replacedLanguage = (const char*) fieldData;
++    char* endOfField = uprv_strchr(fieldData, '_');
+     *endOfField = '\0'; // null terminiate it.
+     endOfField++;
+     const char* start = endOfField;
+@@ -1984,17 +1984,17 @@ Locale& Locale::init(StringPiece localeID, UBool canonicalize) U_LIFETIME_BOUND
+         int32_t length;
+         UErrorCode err;
+ 
+-        const auto parse = [canonicalize](std::string_view localeID,
++        const auto parse = [canonicalize](std::string_view id,
+                                           char* name,
+                                           int32_t nameCapacity,
+                                           UErrorCode& status) {
+             return ByteSinkUtil::viaByteSinkToTerminatedChars(
+                 name, nameCapacity,
+-                [&](ByteSink& sink, UErrorCode& status) {
++                [&](ByteSink& sink, UErrorCode& sinkStatus) {
+                     if (canonicalize) {
+-                        ulocimp_canonicalize(localeID, sink, status);
++                        ulocimp_canonicalize(id, sink, sinkStatus);
+                     } else {
+-                        ulocimp_getName(localeID, sink, status);
++                        ulocimp_getName(id, sink, sinkStatus);
+                     }
+                 },
+                 status);
+diff --git a/thirdparty/icu4c/common/loclikely.cpp b/thirdparty/icu4c/common/loclikely.cpp
+index 6b9318acc..539bc13fa 100644
+--- a/thirdparty/icu4c/common/loclikely.cpp
++++ b/thirdparty/icu4c/common/loclikely.cpp
+@@ -279,8 +279,8 @@ uloc_addLikelySubtags(const char* localeID,
+                       UErrorCode* status) {
+     return icu::ByteSinkUtil::viaByteSinkToTerminatedChars(
+         maximizedLocaleID, maximizedLocaleIDCapacity,
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_addLikelySubtags(localeID, sink, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_addLikelySubtags(localeID, sink, sinkStatus);
+         },
+         *status);
+ }
+@@ -289,8 +289,8 @@ U_EXPORT icu::CharString
+ ulocimp_addLikelySubtags(const char* localeID,
+                          UErrorCode& status) {
+     return icu::ByteSinkUtil::viaByteSinkToCharString(
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_addLikelySubtags(localeID, sink, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_addLikelySubtags(localeID, sink, sinkStatus);
+         },
+         status);
+ }
+@@ -314,8 +314,8 @@ uloc_minimizeSubtags(const char* localeID,
+                      UErrorCode* status) {
+     return icu::ByteSinkUtil::viaByteSinkToTerminatedChars(
+         minimizedLocaleID, minimizedLocaleIDCapacity,
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_minimizeSubtags(localeID, sink, false, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_minimizeSubtags(localeID, sink, false, sinkStatus);
+         },
+         *status);
+ }
+@@ -325,8 +325,8 @@ ulocimp_minimizeSubtags(const char* localeID,
+                         bool favorScript,
+                         UErrorCode& status) {
+     return icu::ByteSinkUtil::viaByteSinkToCharString(
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_minimizeSubtags(localeID, sink, favorScript, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_minimizeSubtags(localeID, sink, favorScript, sinkStatus);
+         },
+         status);
+ }
+diff --git a/thirdparty/icu4c/common/normalizer2.cpp b/thirdparty/icu4c/common/normalizer2.cpp
+index 6d510f142..97029d480 100644
+--- a/thirdparty/icu4c/common/normalizer2.cpp
++++ b/thirdparty/icu4c/common/normalizer2.cpp
+@@ -83,8 +83,11 @@ Normalizer2::isNormalizedUTF8(StringPiece s, UErrorCode &errorCode) const {
+ 
+ // Normalizer2 implementation for the old UNORM_NONE.
+ class NoopNormalizer2 : public Normalizer2 {
++public:
+     virtual ~NoopNormalizer2();
+ 
++private:
++
+     virtual UnicodeString&
+     normalize(const UnicodeString& src,
+               UnicodeString& dest U_LIFETIME_BOUND,
+diff --git a/thirdparty/icu4c/common/rbbitblb.cpp b/thirdparty/icu4c/common/rbbitblb.cpp
+index 44d9b3d7b..c66631dc6 100644
+--- a/thirdparty/icu4c/common/rbbitblb.cpp
++++ b/thirdparty/icu4c/common/rbbitblb.cpp
+@@ -1060,8 +1060,8 @@ void RBBITableBuilder::minimizeStates() {
+     // (accepting and non-accepting) in which case this is exactly step 1
+     // of Algorithm 3.6.
+     struct TypeToStates : UMemory {
+-        TypeToStates(const StateType &type, UErrorCode &status)
+-            : type(type), states(prv::make_unique<UVector>(status, status)) {}
++        TypeToStates(const StateType &type_, UErrorCode &status)
++            : type(type_), states(prv::make_unique<UVector>(status, status)) {}
+         StateType type;
+         prv::unique_ptr<UVector> states;
+     };
+@@ -1151,8 +1151,8 @@ void RBBITableBuilder::minimizeStates() {
+             const UVector &group = *static_cast<UVector*>(partition->elementAt(i));
+             // Partition 𝐺 based on the signature, see above.
+             struct SignatureToStates : UMemory {
+-                SignatureToStates(prv::unique_ptr<UVector> signature, UErrorCode &status)
+-                    : signature(std::move(signature)), states(prv::make_unique<UVector>(status, status)) {
++                SignatureToStates(prv::unique_ptr<UVector> signature_, UErrorCode &status)
++                    : signature(std::move(signature_)), states(prv::make_unique<UVector>(status, status)) {
+                 }
+                 prv::unique_ptr<UVector> signature;
+                 prv::unique_ptr<UVector> states;
+diff --git a/thirdparty/icu4c/common/ubrk.cpp b/thirdparty/icu4c/common/ubrk.cpp
+index c2f95c5d7..a899a479f 100644
+--- a/thirdparty/icu4c/common/ubrk.cpp
++++ b/thirdparty/icu4c/common/ubrk.cpp
+@@ -176,7 +176,18 @@ ubrk_safeClone(
+ 
+ U_CAPI UBreakIterator * U_EXPORT2
+ ubrk_clone(const UBreakIterator *bi, UErrorCode *status) {
+-    return ubrk_safeClone(bi, nullptr, nullptr, status);
++    if (status == nullptr || U_FAILURE(*status)){
++        return nullptr;
++    }
++    if (bi == nullptr) {
++       *status = U_ILLEGAL_ARGUMENT_ERROR;
++        return nullptr;
++    }
++    BreakIterator *newBI = ((BreakIterator *)bi)->clone();
++    if (newBI == nullptr) {
++        *status = U_MEMORY_ALLOCATION_ERROR;
++    }
++    return (UBreakIterator *)newBI;
+ }
+ 
+ 
+diff --git a/thirdparty/icu4c/common/uloc.cpp b/thirdparty/icu4c/common/uloc.cpp
+index 4b853e5fe..487a3fd03 100644
+--- a/thirdparty/icu4c/common/uloc.cpp
++++ b/thirdparty/icu4c/common/uloc.cpp
+@@ -524,12 +524,12 @@ ulocimp_getKeywords(std::string_view localeID,
+                     UErrorCode& status)
+ {
+     return ByteSinkUtil::viaByteSinkToCharString(
+-        [&](ByteSink& sink, UErrorCode& status) {
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
+             ulocimp_getKeywords(localeID,
+                                 prev,
+                                 sink,
+                                 valuesToo,
+-                                status);
++                                sinkStatus);
+         },
+         status);
+ }
+@@ -667,8 +667,8 @@ uloc_getKeywordValue(const char* localeID,
+     }
+     return ByteSinkUtil::viaByteSinkToTerminatedChars(
+         buffer, bufferCapacity,
+-        [&](ByteSink& sink, UErrorCode& status) {
+-            ulocimp_getKeywordValue(localeID, keywordName, sink, status);
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_getKeywordValue(localeID, keywordName, sink, sinkStatus);
+         },
+         *status);
+ }
+@@ -679,8 +679,8 @@ ulocimp_getKeywordValue(const char* localeID,
+                         UErrorCode& status)
+ {
+     return ByteSinkUtil::viaByteSinkToCharString(
+-        [&](ByteSink& sink, UErrorCode& status) {
+-            ulocimp_getKeywordValue(localeID, keywordName, sink, status);
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_getKeywordValue(localeID, keywordName, sink, sinkStatus);
+         },
+         status);
+ }
+@@ -1371,7 +1371,7 @@ _getVariant(std::string_view localeID,
+ U_EXPORT CharString
+ ulocimp_getLanguage(std::string_view localeID, UErrorCode& status) {
+     return ByteSinkUtil::viaByteSinkToCharString(
+-        [&](ByteSink& sink, UErrorCode& status) {
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
+             ulocimp_getSubtags(
+                     localeID,
+                     &sink,
+@@ -1379,7 +1379,7 @@ ulocimp_getLanguage(std::string_view localeID, UErrorCode& status) {
+                     nullptr,
+                     nullptr,
+                     nullptr,
+-                    status);
++                    sinkStatus);
+         },
+         status);
+ }
+@@ -1387,7 +1387,7 @@ ulocimp_getLanguage(std::string_view localeID, UErrorCode& status) {
+ U_EXPORT CharString
+ ulocimp_getScript(std::string_view localeID, UErrorCode& status) {
+     return ByteSinkUtil::viaByteSinkToCharString(
+-        [&](ByteSink& sink, UErrorCode& status) {
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
+             ulocimp_getSubtags(
+                     localeID,
+                     nullptr,
+@@ -1395,7 +1395,7 @@ ulocimp_getScript(std::string_view localeID, UErrorCode& status) {
+                     nullptr,
+                     nullptr,
+                     nullptr,
+-                    status);
++                    sinkStatus);
+         },
+         status);
+ }
+@@ -1403,7 +1403,7 @@ ulocimp_getScript(std::string_view localeID, UErrorCode& status) {
+ U_EXPORT CharString
+ ulocimp_getRegion(std::string_view localeID, UErrorCode& status) {
+     return ByteSinkUtil::viaByteSinkToCharString(
+-        [&](ByteSink& sink, UErrorCode& status) {
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
+             ulocimp_getSubtags(
+                     localeID,
+                     nullptr,
+@@ -1411,7 +1411,7 @@ ulocimp_getRegion(std::string_view localeID, UErrorCode& status) {
+                     &sink,
+                     nullptr,
+                     nullptr,
+-                    status);
++                    sinkStatus);
+         },
+         status);
+ }
+@@ -1419,7 +1419,7 @@ ulocimp_getRegion(std::string_view localeID, UErrorCode& status) {
+ U_EXPORT CharString
+ ulocimp_getVariant(std::string_view localeID, UErrorCode& status) {
+     return ByteSinkUtil::viaByteSinkToCharString(
+-        [&](ByteSink& sink, UErrorCode& status) {
++        [&](ByteSink& sink, UErrorCode& sinkStatus) {
+             ulocimp_getSubtags(
+                     localeID,
+                     nullptr,
+@@ -1427,7 +1427,7 @@ ulocimp_getVariant(std::string_view localeID, UErrorCode& status) {
+                     nullptr,
+                     &sink,
+                     nullptr,
+-                    status);
++                    sinkStatus);
+         },
+         status);
+ }
+diff --git a/thirdparty/icu4c/common/uloc_tag.cpp b/thirdparty/icu4c/common/uloc_tag.cpp
+index a62a6d0b9..34eeb7f6e 100644
+--- a/thirdparty/icu4c/common/uloc_tag.cpp
++++ b/thirdparty/icu4c/common/uloc_tag.cpp
+@@ -2568,8 +2568,8 @@ uloc_toLanguageTag(const char* localeID,
+                    UErrorCode* status) {
+     return icu::ByteSinkUtil::viaByteSinkToTerminatedChars(
+         langtag, langtagCapacity,
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_toLanguageTag(localeID, sink, strict, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_toLanguageTag(localeID, sink, strict, sinkStatus);
+         },
+         *status);
+ }
+@@ -2579,8 +2579,8 @@ ulocimp_toLanguageTag(const char* localeID,
+                       bool strict,
+                       UErrorCode& status) {
+     return icu::ByteSinkUtil::viaByteSinkToCharString(
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_toLanguageTag(localeID, sink, strict, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_toLanguageTag(localeID, sink, strict, sinkStatus);
+         },
+         status);
+ }
+@@ -2662,8 +2662,8 @@ uloc_forLanguageTag(const char* langtag,
+                     UErrorCode* status) {
+     return icu::ByteSinkUtil::viaByteSinkToTerminatedChars(
+         localeID, localeIDCapacity,
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_forLanguageTag(langtag, -1, sink, parsedLength, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_forLanguageTag(langtag, -1, sink, parsedLength, sinkStatus);
+         },
+         *status);
+ }
+@@ -2674,8 +2674,8 @@ ulocimp_forLanguageTag(const char* langtag,
+                        int32_t* parsedLength,
+                        UErrorCode& status) {
+     return icu::ByteSinkUtil::viaByteSinkToCharString(
+-        [&](icu::ByteSink& sink, UErrorCode& status) {
+-            ulocimp_forLanguageTag(langtag, tagLen, sink, parsedLength, status);
++        [&](icu::ByteSink& sink, UErrorCode& sinkStatus) {
++            ulocimp_forLanguageTag(langtag, tagLen, sink, parsedLength, sinkStatus);
+         },
+         status);
+ }
+diff --git a/thirdparty/icu4c/common/unames.cpp b/thirdparty/icu4c/common/unames.cpp
+index 884f1c849..aa269ceb5 100644
+--- a/thirdparty/icu4c/common/unames.cpp
++++ b/thirdparty/icu4c/common/unames.cpp
+@@ -105,8 +105,8 @@ class CharacterNameQuery {
+     class Matcher {
+       public:
+         // `query` must outlive the constructed object.
+-        Matcher(const CharacterNameQuery& query)
+-            : query(query), skeletonIterator(query.skeleton.begin()) {}
++        Matcher(const CharacterNameQuery& query_)
++            : query(query_), skeletonIterator(query_.skeleton.begin()) {}
+ 
+         bool consistentWith(char c) {
+             // Instead of constructing a skeleton from the name as in the constructor of
+diff --git a/thirdparty/icu4c/common/unicode/localematcher.h b/thirdparty/icu4c/common/unicode/localematcher.h
+index 0cc8b2738..64917eabb 100644
+--- a/thirdparty/icu4c/common/unicode/localematcher.h
++++ b/thirdparty/icu4c/common/unicode/localematcher.h
+@@ -679,6 +679,8 @@ public:
+ #endif  // U_HIDE_INTERNAL_API
+ 
+ private:
++    friend class Builder;
++
+     LocaleMatcher(const Builder &builder, UErrorCode &errorCode);
+     LocaleMatcher(const LocaleMatcher &other) = delete;
+     LocaleMatcher &operator=(const LocaleMatcher &other) = delete;
+diff --git a/thirdparty/icu4c/common/unicode/utfiterator.h b/thirdparty/icu4c/common/unicode/utfiterator.h
+index 2f5e7f847..ff30996ed 100644
+--- a/thirdparty/icu4c/common/unicode/utfiterator.h
++++ b/thirdparty/icu4c/common/unicode/utfiterator.h
+@@ -1815,21 +1815,21 @@ public:
+ 
+     /**
+      * Constructs a C++ "range" object over the code points in the string.
+-     * @param unitRange input range
++     * @param unitRange_ input range
+      * @draft ICU 78
+      */
+     template<typename R = Range, typename = std::enable_if_t<!std::is_reference_v<R>>>
+-    explicit UTFStringCodePoints(Range unitRange) : unitRange(std::move(unitRange)) {}
++    explicit UTFStringCodePoints(Range unitRange_) : unitRange(std::move(unitRange_)) {}
+     /**
+      * Constructs a C++ "range" object over the code points in the string,
+      * keeping a reference to the code unit range.  This overload is used by
+      * utfStringCodePoints in C++17; in C+20, a ref_view is used instead (via
+      * views::all).
+-     * @param unitRange input range
++     * @param unitRange_ input range
+      * @draft ICU 78
+      */
+     template<typename R = Range, typename = std::enable_if_t<std::is_reference_v<R>>, typename = void>
+-    explicit UTFStringCodePoints(Range unitRange U_LIFETIME_BOUND) : unitRange(unitRange) {}
++    explicit UTFStringCodePoints(Range unitRange_ U_LIFETIME_BOUND) : unitRange(unitRange_) {}
+ 
+     /** Copy constructor. @draft ICU 78 */
+     UTFStringCodePoints(const UTFStringCodePoints &other) = default;
+@@ -2594,21 +2594,21 @@ public:
+ 
+     /**
+      * Constructs a C++ "range" object over the code points in the string.
+-     * @param unitRange input range
++     * @param unitRange_ input range
+      * @draft ICU 78
+      */
+     template<typename R = Range, typename = std::enable_if_t<!std::is_reference_v<R>>>
+-    explicit UnsafeUTFStringCodePoints(Range unitRange) : unitRange(std::move(unitRange)) {}
++    explicit UnsafeUTFStringCodePoints(Range unitRange_) : unitRange(std::move(unitRange_)) {}
+     /**
+      * Constructs a C++ "range" object over the code points in the string,
+      * keeping a reference to the code unit range.  This overload is used by
+      * utfStringCodePoints in C++17; in C++20, a ref_view is used instead (via
+      * views::all).
+-     * @param unitRange input range
++     * @param unitRange_ input range
+      * @draft ICU 78
+      */
+     template<typename R = Range, typename = std::enable_if_t<std::is_reference_v<R>>, typename = void>
+-    explicit UnsafeUTFStringCodePoints(Range unitRange U_LIFETIME_BOUND) : unitRange(unitRange) {}
++    explicit UnsafeUTFStringCodePoints(Range unitRange_ U_LIFETIME_BOUND) : unitRange(unitRange_) {}
+ 
+     /** Copy constructor. @draft ICU 78 */
+     UnsafeUTFStringCodePoints(const UnsafeUTFStringCodePoints &other) = default;
+diff --git a/thirdparty/icu4c/common/uniset.cpp b/thirdparty/icu4c/common/uniset.cpp
+index 719fd072d..0c4bd9d00 100644
+--- a/thirdparty/icu4c/common/uniset.cpp
++++ b/thirdparty/icu4c/common/uniset.cpp
+@@ -2132,10 +2132,10 @@ UnicodeString& UnicodeSet::_generatePattern(UnicodeString& result U_LIFETIME_BOU
+     }
+ 
+     if (strings_ != nullptr) {
+-        for (int32_t i = 0; i<strings_->size(); ++i) {
++        for (int32_t j = 0; j<strings_->size(); ++j) {
+             result.append(u'{');
+             _appendToPat(result,
+-                         *static_cast<const UnicodeString*>(strings_->elementAt(i)),
++                         *static_cast<const UnicodeString*>(strings_->elementAt(j)),
+                          escapeUnprintable);
+             result.append(u'}');
+         }
+diff --git a/thirdparty/icu4c/common/unistr.cpp b/thirdparty/icu4c/common/unistr.cpp
+index dbd6c9cd7..e1888d047 100644
+--- a/thirdparty/icu4c/common/unistr.cpp
++++ b/thirdparty/icu4c/common/unistr.cpp
+@@ -356,6 +356,7 @@ UnicodeString::UnicodeString(UnicodeString &&src) noexcept {
+ UnicodeString::UnicodeString(const UnicodeString& that,
+                              int32_t srcStart) {
+   fUnion.fFields.fLengthAndFlags = kShortString;
++  fUnion.fFields.fLength = 0;
+   setTo(that, srcStart);
+ }
+ 
+@@ -363,6 +364,7 @@ UnicodeString::UnicodeString(const UnicodeString& that,
+                              int32_t srcStart,
+                              int32_t srcLength) {
+   fUnion.fFields.fLengthAndFlags = kShortString;
++  fUnion.fFields.fLength = 0;
+   setTo(that, srcStart, srcLength);
+ }
+ 
+diff --git a/thirdparty/icu4c/common/uresbund.cpp b/thirdparty/icu4c/common/uresbund.cpp
+index dfac21604..f28aed589 100644
+--- a/thirdparty/icu4c/common/uresbund.cpp
++++ b/thirdparty/icu4c/common/uresbund.cpp
+@@ -256,14 +256,14 @@ static bool getParentLocaleID(char *name, const char *origName, UResOpenType ope
+         // if "name" has region but not script, did the original locale ID specify a script?
+         // - if yes, replace the region with the script from the original locale ID
+         // - if no, replace the region with the default script for that language and region
+-        UErrorCode err = U_ZERO_ERROR;
++        UErrorCode origErr = U_ZERO_ERROR;
+         CharString origNameLanguage;
+         CharString origNameScript;
+-        ulocimp_getSubtags(origName, &origNameLanguage, &origNameScript, nullptr, nullptr, nullptr, err);
++        ulocimp_getSubtags(origName, &origNameLanguage, &origNameScript, nullptr, nullptr, nullptr, origErr);
+         if (!origNameScript.isEmpty()) {
+-            workingLocale.append(language, err).append("_", err).append(origNameScript, err);
++            workingLocale.append(language, origErr).append("_", origErr).append(origNameScript, origErr);
+         } else {
+-            workingLocale.append(language, err).append("_", err).append(getDefaultScript(language, region), err);
++            workingLocale.append(language, origErr).append("_", origErr).append(getDefaultScript(language, region), origErr);
+         }
+     } else if (!script.isEmpty()) {
+         // if "name" has script but not region (and our open type if URES_OPEN_LOCALE_DEFAULT_ROOT), is the script
+@@ -2381,8 +2381,8 @@ struct GetAllChildrenSink : public ResourceSink {
+     // Destination sink
+     ResourceSink& dest;
+ 
+-    GetAllChildrenSink(ResourceSink& dest)
+-        : dest(dest) {}
++    GetAllChildrenSink(ResourceSink& dest_)
++        : dest(dest_) {}
+     virtual ~GetAllChildrenSink() override;
+     virtual void put(const char *key, ResourceValue &value, UBool isRoot,
+            UErrorCode &errorCode) override {
+diff --git a/thirdparty/icu4c/common/utrie_swap.cpp b/thirdparty/icu4c/common/utrie_swap.cpp
+index bb060203f..5db906858 100644
+--- a/thirdparty/icu4c/common/utrie_swap.cpp
++++ b/thirdparty/icu4c/common/utrie_swap.cpp
+@@ -262,18 +262,18 @@ ucptrie_swap(const UDataSwapper *ds,
+         ds->swapArray16(ds, inIndex, trie.indexLength*2, outIndex, pErrorCode);
+ 
+         /* swap the data */
+-        const uint16_t *inData=inIndex+trie.indexLength;
+-        uint16_t *outData=outIndex+trie.indexLength;
++        const uint16_t *inTrieData=inIndex+trie.indexLength;
++        uint16_t *outTrieData=outIndex+trie.indexLength;
+         switch(valueWidth) {
+         case UCPTRIE_VALUE_BITS_16:
+-            ds->swapArray16(ds, inData, dataLength*2, outData, pErrorCode);
++            ds->swapArray16(ds, inTrieData, dataLength*2, outTrieData, pErrorCode);
+             break;
+         case UCPTRIE_VALUE_BITS_32:
+-            ds->swapArray32(ds, inData, dataLength*4, outData, pErrorCode);
++            ds->swapArray32(ds, inTrieData, dataLength*4, outTrieData, pErrorCode);
+             break;
+         case UCPTRIE_VALUE_BITS_8:
+             if(inTrie!=outTrie) {
+-                uprv_memmove(outData, inData, dataLength);
++                uprv_memmove(outTrieData, inTrieData, dataLength);
+             }
+             break;
+         default:
+diff --git a/thirdparty/icu4c/common/uvector.cpp b/thirdparty/icu4c/common/uvector.cpp
+index 5eb89c9a5..fb7ab0093 100644
+--- a/thirdparty/icu4c/common/uvector.cpp
++++ b/thirdparty/icu4c/common/uvector.cpp
+@@ -68,9 +68,9 @@ UVector::~UVector() {
+ 
+ /**
+  * Assign this object to another (make this a copy of 'other').
+- * Use the 'assign' function to assign each element.
++ * Use the 'assigner' function to assign each element.
+  */
+-void UVector::assign(const UVector& other, UElementAssigner *assign, UErrorCode &ec) {
++void UVector::assign(const UVector& other, UElementAssigner *assigner, UErrorCode &ec) {
+     if (ensureCapacity(other.count, ec)) {
+         setSize(other.count, ec);
+         if (U_SUCCESS(ec)) {
+@@ -78,7 +78,7 @@ void UVector::assign(const UVector& other, UElementAssigner *assign, UErrorCode
+                 if (elements[i].pointer != nullptr && deleter != nullptr) {
+                     (*deleter)(elements[i].pointer);
+                 }
+-                (*assign)(&elements[i], &other.elements[i]);
++                (*assigner)(&elements[i], &other.elements[i]);
+             }
+         }
+     }

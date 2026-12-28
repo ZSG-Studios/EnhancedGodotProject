@@ -1,0 +1,114 @@
+diff --git a/thirdparty/vhacd/include/VHACD.h b/thirdparty/vhacd/include/VHACD.h
+index 6eadace0f..597124c4f 100644
+--- a/thirdparty/vhacd/include/VHACD.h
++++ b/thirdparty/vhacd/include/VHACD.h
+@@ -12,8 +12,11 @@
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  */
+ #pragma once
+-#ifndef VHACD_H
+-#    define VHACD_H
++#ifndef VHACD4_H
++#    define VHACD4_H
++
++// Keep the compatibility implementation in its original namespace.
++#define VHACD VHACD4
+
+ // Please view this slide deck which describes usage and how the algorithm works.
+ // https://docs.google.com/presentation/d/1OZ4mtZYrGEC8qffqb8F7Le2xzufiqvaPpRbLHKKgTIM/edit?usp=sharing
+@@ -27,8 +30,8 @@
+ // link errors due to a duplicate implementation. This is the same pattern used by
+ // ImGui and StbLib and other popular open source libraries.
+
+-#    define VHACD_VERSION_MAJOR 4
+-#    define VHACD_VERSION_MINOR 1
++#    define VHACD4_VERSION_MAJOR 4
++#    define VHACD4_VERSION_MINOR 1
+
+ // Changes for version 4.1
+ //
+@@ -385,7 +388,7 @@ public:
+         IUserTaskRunner*    m_taskRunner{nullptr};          // Optional user provided interface for creating tasks
+         uint32_t            m_maxConvexHulls{ 64 };         // The maximum number of convex hulls to produce
+         uint32_t            m_resolution{ 400000 };         // The voxel resolution to use
+-        double              m_minimumVolumePercentErrorAllowed{ 1 }; // if the voxels are within 1% of the volume of the hull, we consider this a close enough approximation
++        double              m_minimumVolumePercentErrorAllowed{ 1 }; // Maximum error as a percentage of the original hull volume
+         uint32_t            m_maxRecursionDepth{ 10 };        // The maximum recursion depth
+         bool                m_shrinkWrap{true};             // Whether or not to shrinkwrap the voxel positions to the source mesh on output
+         FillMode            m_fillMode{ FillMode::FLOOD_FILL }; // How to fill the interior of the voxelized mesh
+@@ -5945,7 +5948,8 @@ public:
+     VHACD::Vect3            m_voxelAdjust;       // Minimum coordinates of the voxel space, with adjustment
+     uint32_t                m_depth{ 0 };        // How deep in the recursion of the binary tree this hull is
+     uint32_t                m_index{ 0 };        // Each convex hull is given a unique id to distinguish it from the others
+-    double                  m_volumeError{ 0 };  // The percentage error from the convex hull volume vs. the voxel volume
++    double                  m_rootHullVolume{ 0 };
++    double                  m_volumeError{ 0 };
+     double                  m_voxelVolume{ 0 };  // The volume of the voxels
+     double                  m_hullVolume{ 0 };   // The volume of the enclosing convex hull
+
+@@ -5965,12 +5969,12 @@ public:
+     std::unordered_map<uint32_t, uint32_t>      m_voxelIndexMap; // Maps from a voxel coordinate space into a vertex index space
+     std::vector<VHACD::Vertex>                  m_vertices;
+     std::vector<VHACD::Triangle>                m_indices;
+-    static uint32_t                             m_voxelHullCount;
++    static std::atomic<uint32_t>                m_voxelHullCount;
+     IVHACD::Parameters                          m_params;
+     VHACDCallbacks*                             m_callbacks{ nullptr };
+ };
+
+-uint32_t VoxelHull::m_voxelHullCount = 0;
++std::atomic<uint32_t> VoxelHull::m_voxelHullCount{ 0 };
+
+ VoxelHull::VoxelHull(const VoxelHull& parent,
+                      SplitAxis axis,
+@@ -5983,6 +5987,7 @@ VoxelHull::VoxelHull(const VoxelHull& parent,
+     , m_voxelAdjust(m_voxelBounds.GetMin() - m_voxelScaleHalf)
+     , m_depth(parent.m_depth + 1)
+     , m_index(++m_voxelHullCount)
++    , m_rootHullVolume(parent.m_rootHullVolume)
+     , m_1(parent.m_1)
+     , m_2(parent.m_2)
+     , m_params(parent.m_params)
+@@ -6180,7 +6185,12 @@ void VoxelHull::ComputeConvexHull()
+     size_t voxelCount = m_interiorVoxels.size() + m_newSurfaceVoxels.size() + m_surfaceVoxels.size();
+     m_voxelVolume = singleVoxelVolume * double(voxelCount);
+     double diff = fabs(m_hullVolume - m_voxelVolume);
+-    m_volumeError = (diff * 100) / m_voxelVolume;
++    // MeshConvexDecompositionSettings expresses concavity relative to the original hull.
++    if ( m_depth == 0 )
++    {
++        m_rootHullVolume = m_hullVolume;
++    }
++    m_volumeError = m_rootHullVolume > 0 ? (diff * 100) / m_rootHullVolume : 0;
+ }
+
+ bool VoxelHull::IsComplete()
+@@ -6190,7 +6200,7 @@ bool VoxelHull::IsComplete()
+     {
+         ret = true;
+     }
+-    else if ( m_volumeError < m_params.m_minimumVolumePercentErrorAllowed )
++    else if ( m_volumeError <= m_params.m_minimumVolumePercentErrorAllowed )
+     {
+         ret = true;
+     }
+@@ -7231,6 +7241,12 @@ void VHACDImpl::CopyInputMesh(const std::vector<VHACD::Vertex>& points,
+             }
+         }
+
++        // Welding may have discarded every triangle. Avoid constructing an empty tree.
++        if ( m_indices.empty() )
++        {
++            Cancel();
++            return;
++        }
+         m_vertices = vi.TakeVertices();
+     }
+
+@@ -8361,4 +8377,5 @@ IVHACD* CreateVHACD_ASYNC()
+
+ #endif // ENABLE_VHACD_IMPLEMENTATION
+
+-#endif // VHACD_H
++#undef VHACD
++#endif // VHACD4_H

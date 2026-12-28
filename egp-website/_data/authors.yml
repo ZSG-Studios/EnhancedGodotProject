@@ -1,0 +1,94 @@
+- name: Adam Scott
+  image: /assets/images/authors/adamscott.webp
+- name: Andrea Catania
+  image: /assets/images/authors/default_avatar.svg
+- name: Anish Kumar
+  image: /assets/images/authors/anish.jpeg
+- name: Ariel Manzur
+  image: /assets/images/authors/punto.png
+- name: Bastiaan Olij
+  image: /assets/images/authors/bastiaan.jpg
+- name: Camille Mohr-Daurat
+  image: /assets/images/authors/default_avatar.svg
+- name: Clay John
+  image: /assets/images/authors/clayjohn.jpg
+- name: Chad Stewart
+  image: /assets/images/authors/chad_stewart.webp
+- name: Darío Banini
+  image: /assets/images/authors/dario.webp
+- name: David Snopek
+  image: /assets/images/authors/dsnopek.webp
+- name: Emi
+  image: /assets/images/authors/emi.webp
+- name: Ernest Lee
+  image: /assets/images/authors/default_avatar.svg
+- name: Fabio Alessandrelli
+  image: /assets/images/authors/faless.webp
+- name: Fredia Huya-Kouadio
+  image: /assets/images/authors/fredia.jpg
+- name: George Marques
+  image: /assets/images/authors/vnen.webp
+- name: Gilles Roudiere
+  image: /assets/images/authors/groud.png
+- name: Gordon MacPherson
+  image: /assets/images/authors/default_avatar.svg
+- name: HP van Braam
+  image: /assets/images/authors/default_avatar.svg
+- name: Hugo Locurcio
+  image: /assets/images/authors/calinou.webp
+- name: Ignacio Roldán Etcheverry
+  image: /assets/images/authors/ignacio.webp
+- name: Ilaria Cislaghi
+  image: /assets/images/authors/ilaria.webp
+- name: Joan Fons
+  image: /assets/images/authors/joan.webp
+- name: Juan Linietsky
+  image: /assets/images/authors/reduzio.webp
+- name: Julian Murgia
+  image: /assets/images/authors/julian.webp
+- name: karroffel
+  image: /assets/images/authors/default_avatar.svg
+- name: lawnjelly
+  image: /assets/images/authors/lawnjelly.webp
+- name: Lyuma
+  image: /assets/images/authors/lyuma.webp
+- name: Nat
+  image: /assets/images/authors/nat.jpg
+- name: Nathan GDQuest
+  image: /assets/images/authors/nathan.webp
+- name: Mark DiBarry
+  image: /assets/images/authors/markdibarry.webp
+- name: Matias Goldberg
+  image: /assets/images/authors/default_avatar.svg
+- name: Max Hilbrunner
+  image: /assets/images/authors/maxhilbrunner.webp
+- name: Pāvels Nadtočajevs
+  image: /assets/images/authors/default_avatar.svg
+- name: Pedro J. Estébanez
+  image: /assets/images/authors/pedro.webp
+- name: Raul Santos
+  image: /assets/images/authors/raulsantos.webp
+- name: Rémi Verschelde
+  image: /assets/images/authors/akien.webp
+- name: Silc Renew
+  image: /assets/images/authors/tokage.png
+- name: Thaddeus Crews
+  image: /assets/images/authors/repiteo.jpg
+- name: Winston Yallow
+  image: /assets/images/authors/winston.png
+- name: Yuri Roubinsky
+  image: /assets/images/authors/default_avatar.svg
+- name: Yuri Sizov
+  image: /assets/images/authors/yuri.jpeg
+- name: "2000+ Godot contributors"
+  image: /assets/images/authors/everyone.webp
+- name: "Godot contributors"
+  image: /assets/images/authors/everyone.webp
+- name: "Godot Foundation"
+  image: /assets/images/authors/foundation.webp
+- name: "GodotFest Team"
+  image: /assets/images/authors/godotfest.webp
+- name: "Godot Security Team"
+  image: /assets/images/authors/security_team.webp
+- name: default
+  image: /assets/images/authors/default_avatar.svg

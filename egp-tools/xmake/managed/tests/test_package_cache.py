@@ -178,9 +178,9 @@ class SourcePins(unittest.TestCase):
         repo.mkdir(parents=True)
         self.cache.mkdir()
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-        subprocess.run(git + ["init", "-q"], cwd=repo, check=True)
-        subprocess.run(git + ["update-index", "--add", "--cacheinfo", f"160000,{PIN},LiteEntitySystem"], cwd=repo, check=True)
-        subprocess.run(git + ["commit", "-q", "-m", "pin"], cwd=repo, check=True)
+        subprocess.run(git + ["init", "-q"], cwd=self.root, check=True)
+        subprocess.run(git + ["update-index", "--add", "--cacheinfo", f"160000,{PIN},egp-gde/gde-litenet/LiteEntitySystem"], cwd=self.root, check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "pin"], cwd=self.root, check=True)
         self.zipfile = zipfile
 
     def lock_with(self, commit):

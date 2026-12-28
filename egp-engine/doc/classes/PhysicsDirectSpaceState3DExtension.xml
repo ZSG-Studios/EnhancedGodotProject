@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PhysicsDirectSpaceState3DExtension" inherits="PhysicsDirectSpaceState3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Provides virtual methods that can be overridden to create custom [PhysicsDirectSpaceState3D] implementations.
+	</brief_description>
+	<description>
+		This class extends [PhysicsDirectSpaceState3D] by providing additional virtual methods that can be overridden. When these methods are overridden, they will be called instead of the internal methods of the physics server.
+		Intended for use with GDExtension to create custom implementations of [PhysicsDirectSpaceState3D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_cast_motion" qualifiers="virtual required">
+			<return type="bool" />
+			<param index="0" name="shape_rid" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<param index="2" name="motion" type="Vector3" />
+			<param index="3" name="margin" type="float" />
+			<param index="4" name="collision_mask" type="int" />
+			<param index="5" name="collide_with_bodies" type="bool" />
+			<param index="6" name="collide_with_areas" type="bool" />
+			<param index="7" name="r_closest_safe" type="float*" />
+			<param index="8" name="r_closest_unsafe" type="float*" />
+			<param index="9" name="r_info" type="PhysicsServer3DExtensionShapeRestInfo*" />
+			<description>
+				Overridable version of [method PhysicsDirectSpaceState3D.cast_motion]. Must move the shape [param shape_rid] from [param transform] along [param motion] and find how far it can travel before colliding with objects matching [param collision_mask], [param collide_with_bodies] and [param collide_with_areas], skipping bodies for which [method is_body_excluded_from_query] returns [code]true[/code].
+				Must write the safe and unsafe fractions of [param motion] (from [code]0[/code] to [code]1[/code]) to [param r_closest_safe] and [param r_closest_unsafe], leaving both at [code]1[/code] if there is no collision. If [param r_info] is not null, rest information about the collision may also be written to it. Must return [code]false[/code] only if the query itself failed.
+			</description>
+		</method>
+		<method name="_collide_shape" qualifiers="virtual required">
+			<return type="bool" />
+			<param index="0" name="shape_rid" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<param index="2" name="motion" type="Vector3" />
+			<param index="3" name="margin" type="float" />
+			<param index="4" name="collision_mask" type="int" />
+			<param index="5" name="collide_with_bodies" type="bool" />
+			<param index="6" name="collide_with_areas" type="bool" />
+			<param index="7" name="r_results" type="void*" />
+			<param index="8" name="max_results" type="int" />
+			<param index="9" name="r_result_count" type="int32_t*" />
+			<description>
+				Overridable version of [method PhysicsDirectSpaceState3D.collide_shape]. Must find the contact points between the shape [param shape_rid] placed at [param transform] and moved by [param motion], and the objects matching [param collision_mask], [param collide_with_bodies] and [param collide_with_areas], skipping bodies for which [method is_body_excluded_from_query] returns [code]true[/code].
+				Must write the contacts to [param r_results] as pairs of points (one on the query shape, one on the collider), at most [param max_results] pairs, store the number of pairs in [param r_result_count], and return [code]true[/code] if any contact was found.
+			</description>
+		</method>
+		<method name="_get_closest_point_to_object_volume" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="object" type="RID" />
+			<param index="1" name="point" type="Vector3" />
+			<description>
+				Must return the point on the volume of the collision object [param object] (a body or area) that is closest to [param point], in global coordinates. The engine uses it, for example, to position the sound of an [AudioStreamPlayer3D] that is heard through an area.
+			</description>
+		</method>
+		<method name="_intersect_point" qualifiers="virtual required">
+			<return type="int" />
+			<param index="0" name="position" type="Vector3" />
+			<param index="1" name="collision_mask" type="int" />
+			<param index="2" name="collide_with_bodies" type="bool" />
+			<param index="3" name="collide_with_areas" type="bool" />
+			<param index="4" name="r_results" type="PhysicsServer3DExtensionShapeResult*" />
+			<param index="5" name="max_results" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectSpaceState3D.intersect_point]. Must find the shapes that contain [param position] and match [param collision_mask], [param collide_with_bodies] and [param collide_with_areas], skipping bodies for which [method is_body_excluded_from_query] returns [code]true[/code].
+				Must write at most [param max_results] results to [param r_results] and return the number of results written.
+			</description>
+		</method>
+		<method name="_intersect_ray" qualifiers="virtual required">
+			<return type="bool" />
+			<param index="0" name="from" type="Vector3" />
+			<param index="1" name="to" type="Vector3" />
+			<param index="2" name="collision_mask" type="int" />
+			<param index="3" name="collide_with_bodies" type="bool" />
+			<param index="4" name="collide_with_areas" type="bool" />
+			<param index="5" name="hit_from_inside" type="bool" />
+			<param index="6" name="hit_back_faces" type="bool" />
+			<param index="7" name="pick_ray" type="bool" />
+			<param index="8" name="r_result" type="PhysicsServer3DExtensionRayResult*" />
+			<description>
+				Overridable version of [method PhysicsDirectSpaceState3D.intersect_ray]. Must cast a ray from [param from] to [param to] against objects matching [param collision_mask], [param collide_with_bodies] and [param collide_with_areas], skipping bodies for which [method is_body_excluded_from_query] returns [code]true[/code]. If [param hit_from_inside] is [code]true[/code], a ray starting inside a shape reports a hit at its start. [param hit_back_faces] enables hits on the back faces of concave polygon and heightmap shapes, and [param pick_ray] restricts the query to objects that are pickable by rays, as used by viewport object picking.
+				Must write the closest hit to [param r_result] and return [code]true[/code], or return [code]false[/code] if nothing was hit.
+			</description>
+		</method>
+		<method name="_intersect_shape" qualifiers="virtual required">
+			<return type="int" />
+			<param index="0" name="shape_rid" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<param index="2" name="motion" type="Vector3" />
+			<param index="3" name="margin" type="float" />
+			<param index="4" name="collision_mask" type="int" />
+			<param index="5" name="collide_with_bodies" type="bool" />
+			<param index="6" name="collide_with_areas" type="bool" />
+			<param index="7" name="r_result_count" type="PhysicsServer3DExtensionShapeResult*" />
+			<param index="8" name="max_results" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectSpaceState3D.intersect_shape]. Must find the shapes that intersect the shape [param shape_rid] placed at [param transform] and moved by [param motion], using [param margin] and matching [param collision_mask], [param collide_with_bodies] and [param collide_with_areas], skipping bodies for which [method is_body_excluded_from_query] returns [code]true[/code].
+				Must write at most [param max_results] results to the buffer [param r_result_count] and return the number of results written.
+			</description>
+		</method>
+		<method name="_rest_info" qualifiers="virtual required">
+			<return type="bool" />
+			<param index="0" name="shape_rid" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<param index="2" name="motion" type="Vector3" />
+			<param index="3" name="margin" type="float" />
+			<param index="4" name="collision_mask" type="int" />
+			<param index="5" name="collide_with_bodies" type="bool" />
+			<param index="6" name="collide_with_areas" type="bool" />
+			<param index="7" name="r_rest_info" type="PhysicsServer3DExtensionShapeRestInfo*" />
+			<description>
+				Overridable version of [method PhysicsDirectSpaceState3D.get_rest_info]. Must find the closest collision of the shape [param shape_rid] placed at [param transform] and moved by [param motion] with objects matching [param collision_mask], [param collide_with_bodies] and [param collide_with_areas], skipping bodies for which [method is_body_excluded_from_query] returns [code]true[/code].
+				Must write the contact point, normal, collider and its velocity to [param r_rest_info] and return [code]true[/code], or return [code]false[/code] if the shape does not collide.
+			</description>
+		</method>
+		<method name="is_body_excluded_from_query" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Returns [code]true[/code] if the body with the [RID] [param body] is in the exclusion list of the query currently being run. Call it from the query overrides to skip excluded bodies; outside a query it always returns [code]false[/code].
+			</description>
+		</method>
+	</methods>
+</class>

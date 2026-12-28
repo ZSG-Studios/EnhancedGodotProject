@@ -1,0 +1,164 @@
+diff --git a/src/Directory.Build.targets b/src/Directory.Build.targets
+new file mode 100644
+index 0000000..c3da49c
+--- /dev/null
++++ b/src/Directory.Build.targets
+@@ -0,0 +1,23 @@
++<Project>
++  <!-- EGP: the exported copy of this source has no .git folder. Give SourceLink the
++       real identity of the pinned upstream commit instead of querying Git, so the
++       PDB maps every source file to that commit on GitHub. Keep the revision equal to
++       the Friflo pin (egp-tools/xmake/managed/metadata.py, FRIFLO_REV). -->
++  <PropertyGroup>
++    <EgpFrifloRevision>3929d8ea29c1f80baa48fc21866969a198f321c9</EgpFrifloRevision>
++    <EgpFrifloRepositoryUrl>https://github.com/friflo/Friflo.Engine.ECS</EgpFrifloRepositoryUrl>
++    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
++    <RepositoryUrl>$(EgpFrifloRepositoryUrl)</RepositoryUrl>
++    <RepositoryType>git</RepositoryType>
++    <RepositoryCommit>$(EgpFrifloRevision)</RepositoryCommit>
++    <SourceRevisionId>$(EgpFrifloRevision)</SourceRevisionId>
++  </PropertyGroup>
++  <ItemGroup>
++    <!-- The export root mirrors the repository root: src/ECS/... here is src/ECS/... upstream. -->
++    <SourceRoot Include="$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), ..))"
++                SourceControl="git"
++                RevisionId="$(EgpFrifloRevision)"
++                ScmRepositoryUrl="$(EgpFrifloRepositoryUrl)"
++                RepositoryUrl="$(EgpFrifloRepositoryUrl)" />
++  </ItemGroup>
++</Project>
+diff --git a/src/ECS/Base/Types/ComponentEnum.cs b/src/ECS/Base/Types/ComponentEnum.cs
+index ff34ac2..6426539 100644
+--- a/src/ECS/Base/Types/ComponentEnum.cs
++++ b/src/ECS/Base/Types/ComponentEnum.cs
+@@ -1,6 +1,7 @@
+ using System.Reflection;
+ using System;
+ using System.Collections.Generic;
++using System.Diagnostics.CodeAnalysis;
+ 
+ // ReSharper disable once CheckNamespace
+ namespace Friflo.Engine.ECS;
+@@ -81,7 +82,8 @@ public sealed class MapComponentAttribute : Attribute {
+ public sealed class MapComponentAttribute<TComponent> : Attribute where TComponent : struct, IComponent { }
+ 
+ 
+-internal static class ComponentEnum<TEnum> where TEnum : struct, Enum
++// The enum's members are its public static fields: GetAttributeType reads them by name.
++internal static class ComponentEnum<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] TEnum> where TEnum : struct, Enum
+ {
+     internal static readonly TEnum[] IdMap = CreateIdMap();
+     
+@@ -90,7 +92,11 @@ internal static class ComponentEnum<TEnum> where TEnum : struct, Enum
+         var schema = EntityStore.GetEntitySchema();
+         var componentTypes = schema.Components;
+         var ids = new TEnum[componentTypes.Length];
++#if NET5_0_OR_GREATER
++        var enumValues = Enum.GetValues<TEnum>();
++#else
+         var enumValues = (TEnum[])Enum.GetValues(typeof(TEnum));
++#endif
+         foreach (var value in enumValues)
+         {
+             var type = GetAttributeType(value);
+@@ -109,7 +115,7 @@ internal static class ComponentEnum<TEnum> where TEnum : struct, Enum
+     
+     private static Type GetAttributeType(TEnum value)
+     {
+-        var memberInfo = typeof(TEnum).GetMember(value.ToString()!)[0];
++        MemberInfo memberInfo = typeof(TEnum).GetField(value.ToString()!);
+         var type = EnumUtils.GetCustomAttributeType (memberInfo, typeof(MapComponentAttribute));
+         if (type != null) {
+             return type;
+diff --git a/src/ECS/Base/Types/ComponentType.cs b/src/ECS/Base/Types/ComponentType.cs
+index b84eac8..cac4eb5 100644
+--- a/src/ECS/Base/Types/ComponentType.cs
++++ b/src/ECS/Base/Types/ComponentType.cs
+@@ -73,7 +73,7 @@ public abstract class ComponentType : SchemaType, IComparable<ComponentType>
+     /// Usage see: <see cref="MapComponentAttribute{TComponent}"/>.
+     /// </summary>
+     /// <remarks> Executes in O(1). Simply an array index lookup. </remarks>
+-    public TEnum AsEnum<TEnum>()  where TEnum : struct, Enum => ComponentEnum<TEnum>.IdMap[StructIndex];
++    public TEnum AsEnum<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] TEnum>()  where TEnum : struct, Enum => ComponentEnum<TEnum>.IdMap[StructIndex];
+ }
+ 
+ internal static class StructInfo<T>
+diff --git a/src/ECS/Base/Types/TagEnum.cs b/src/ECS/Base/Types/TagEnum.cs
+index 5ce31d7..442a395 100644
+--- a/src/ECS/Base/Types/TagEnum.cs
++++ b/src/ECS/Base/Types/TagEnum.cs
+@@ -1,6 +1,7 @@
+ using System.Reflection;
+ using System;
+ using System.Collections.Generic;
++using System.Diagnostics.CodeAnalysis;
+ 
+ // ReSharper disable once CheckNamespace
+ namespace Friflo.Engine.ECS;
+@@ -81,7 +82,8 @@ public sealed class MapTagAttribute : Attribute {
+ public sealed class MapTagAttribute<TTag> : Attribute where TTag : struct, ITag { }
+ 
+ 
+-internal static class TagEnum<TEnum> where TEnum : struct, Enum
++// The enum's members are its public static fields: GetAttributeType reads them by name.
++internal static class TagEnum<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] TEnum> where TEnum : struct, Enum
+ {
+     internal static readonly TEnum[] IdMap = CreateIdMap();
+     
+@@ -90,7 +92,11 @@ internal static class TagEnum<TEnum> where TEnum : struct, Enum
+         var schema = EntityStore.GetEntitySchema();
+         var tagTypes = schema.Tags;
+         var ids = new TEnum[tagTypes.Length];
++#if NET5_0_OR_GREATER
++        var enumValues = Enum.GetValues<TEnum>();
++#else
+         var enumValues = (TEnum[])Enum.GetValues(typeof(TEnum));
++#endif
+         foreach (var value in enumValues)
+         {
+             var type = GetAttributeType(value);
+@@ -109,7 +115,7 @@ internal static class TagEnum<TEnum> where TEnum : struct, Enum
+     
+     private static Type GetAttributeType(TEnum value)
+     {
+-        var memberInfo = typeof(TEnum).GetMember(value.ToString()!)[0];
++        MemberInfo memberInfo = typeof(TEnum).GetField(value.ToString()!);
+         var type = EnumUtils.GetCustomAttributeType (memberInfo, typeof(MapTagAttribute));
+         if (type != null) {
+             return type;
+diff --git a/src/ECS/Base/Types/TagType.cs b/src/ECS/Base/Types/TagType.cs
+index 361e87e..85d4fff 100644
+--- a/src/ECS/Base/Types/TagType.cs
++++ b/src/ECS/Base/Types/TagType.cs
+@@ -2,6 +2,7 @@
+ // See LICENSE file in the project root for full license information.
+ 
+ using System;
++using System.Diagnostics.CodeAnalysis;
+ using static Friflo.Engine.ECS.SchemaTypeKind;
+ 
+ // ReSharper disable InconsistentNaming
+@@ -43,7 +44,7 @@ public sealed class TagType : SchemaType, IComparable<TagType>
+     /// See example: <see cref="MapTagAttribute{TTag}"/>
+     /// </summary>
+     /// <remarks> Executes in O(1). Simply an array index lookup. </remarks>
+-    public TEnum AsEnum<TEnum>()  where TEnum : struct, Enum => TagEnum<TEnum>.IdMap[TagIndex];
++    public TEnum AsEnum<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] TEnum>()  where TEnum : struct, Enum => TagEnum<TEnum>.IdMap[TagIndex];
+     #endregion
+ }
+ 
+diff --git a/src/ECS/Friflo.Engine.ECS.csproj b/src/ECS/Friflo.Engine.ECS.csproj
+index f3ab537..d95bd77 100644
+--- a/src/ECS/Friflo.Engine.ECS.csproj
++++ b/src/ECS/Friflo.Engine.ECS.csproj
+@@ -71,8 +71,8 @@
+     <!-- System.Runtime is required by System.Runtime.CompilerServices.RuntimeFeature for NativeAOT
+     <PackageReference Include="System.Runtime" Version="4.3.1" />  -->
+       
+-    <!-- System.Runtime.CompilerServices.Unsafe is required by Unity -->
+-    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.0" />
++    <!-- System.Runtime.CompilerServices.Unsafe is required by Unity (netstandard2.1); .NET 5 and later include it -->
++    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.0" Condition="'$(TargetFramework)' == 'netstandard2.1'" />
+   </ItemGroup>
+ 
+ </Project>

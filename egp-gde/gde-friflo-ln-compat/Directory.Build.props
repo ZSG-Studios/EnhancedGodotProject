@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <_EgpManagedRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../.egp-data/build/managed/gde-friflo-ln-compat'))</_EgpManagedRoot>
+    <RestorePackagesPath Condition="'$(RestorePackagesPath)' == '' And '$(NUGET_PACKAGES)' == ''">$(_EgpManagedRoot)/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GodotProjectDir)' == '' And '$(ArtifactsPath)' == ''">
+    <ArtifactsPath>$(_EgpManagedRoot)</ArtifactsPath>
+  </PropertyGroup>
+</Project>

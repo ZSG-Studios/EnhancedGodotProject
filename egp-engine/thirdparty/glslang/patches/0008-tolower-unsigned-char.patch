@@ -1,0 +1,24 @@
+diff --git a/thirdparty/glslang/glslang/MachineIndependent/attribute.cpp b/thirdparty/glslang/glslang/MachineIndependent/attribute.cpp
+index 19e8faac3..0d68e28a4 100644
+--- a/thirdparty/glslang/glslang/MachineIndependent/attribute.cpp
++++ b/thirdparty/glslang/glslang/MachineIndependent/attribute.cpp
+@@ -38,6 +38,9 @@
+ #include "../Include/intermediate.h"
+ #include "ParseHelper.h"
+ 
++#include <algorithm>
++#include <cctype>
++
+ namespace glslang {
+ 
+ // extract integers out of attribute arguments stored in attribute aggregate
+@@ -66,7 +69,8 @@ bool TAttributeArgs::getString(TString& value, int argNum, bool convertToLower)
+ 
+     // Convenience.
+     if (convertToLower)
+-        std::transform(value.begin(), value.end(), value.begin(), ::tolower);
++        std::transform(value.begin(), value.end(), value.begin(),
++                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+ 
+     return true;
+ }

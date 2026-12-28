@@ -1,0 +1,13 @@
+diff --git a/thirdparty/embree/common/tasking/taskschedulerinternal.cpp b/thirdparty/embree/common/tasking/taskschedulerinternal.cpp
+index 8458c6cab..579d3dcc7 100644
+--- a/thirdparty/embree/common/tasking/taskschedulerinternal.cpp
++++ b/thirdparty/embree/common/tasking/taskschedulerinternal.cpp
+@@ -221,6 +221,8 @@ namespace embree
+         Lock<MutexSys> lock(mutex);
+         condition.wait(mutex, [&] () { return globalThreadIndex >= numThreadsRunning || !schedulers.empty(); });
+         if (globalThreadIndex >= numThreadsRunning) break;
++        /* the wait guarantees a scheduler here; checking it keeps front() off an empty list on every path */
++        if (schedulers.empty()) continue;
+         scheduler = schedulers.front();
+         threadIndex = scheduler->allocThreadIndex();
+       }

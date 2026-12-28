@@ -1,0 +1,53 @@
+{
+  "purpose": "Reviewed native platform invariants, not a compilation source selector. Legacy files are never read at build time.",
+  "sdl": {
+    "windows": [
+      "core/windows/SDL_hid.c",
+      "core/windows/SDL_immdevice.c",
+      "core/windows/SDL_windows.c",
+      "core/windows/SDL_xinput.c",
+      "core/windows/pch.c",
+      "filesystem/SDL_filesystem.c",
+      "filesystem/windows/SDL_sysfilesystem.c",
+      "filesystem/windows/SDL_sysfsops.c",
+      "haptic/windows/SDL_dinputhaptic.c",
+      "haptic/windows/SDL_windowshaptic.c",
+      "joystick/windows/SDL_dinputjoystick.c",
+      "joystick/windows/SDL_rawinputjoystick.c",
+      "joystick/windows/SDL_windows_gaming_input.c",
+      "joystick/windows/SDL_windowsjoystick.c",
+      "joystick/windows/SDL_xinputjoystick.c",
+      "thread/generic/SDL_syscond.c",
+      "thread/generic/SDL_sysrwlock.c",
+      "sensor/windows/SDL_windowssensor.c",
+      "thread/windows/SDL_syscond_cv.c",
+      "thread/windows/SDL_sysmutex.c",
+      "thread/windows/SDL_sysrwlock_srw.c",
+      "thread/windows/SDL_syssem.c",
+      "thread/windows/SDL_systhread.c",
+      "thread/windows/SDL_systls.c",
+      "time/SDL_time.c",
+      "timer/windows/SDL_systimer.c"
+    ],
+    "linux": [
+      "core/linux/SDL_dbus.c",
+      "core/linux/SDL_evdev.c",
+      "core/linux/SDL_evdev_capabilities.c",
+      "core/linux/SDL_evdev_kbd.c",
+      "core/linux/SDL_threadprio.c",
+      "core/linux/SDL_udev.c",
+      "core/unix/SDL_appid.c",
+      "core/unix/SDL_poll.c",
+      "haptic/linux/SDL_syshaptic.c",
+      "joystick/linux/SDL_sysjoystick.c",
+      "loadso/dlopen/SDL_sysloadso.c",
+      "thread/pthread/SDL_syscond.c",
+      "thread/pthread/SDL_sysmutex.c",
+      "thread/pthread/SDL_sysrwlock.c",
+      "thread/pthread/SDL_syssem.c",
+      "thread/pthread/SDL_systhread.c",
+      "thread/pthread/SDL_systls.c",
+      "timer/unix/SDL_systimer.c"
+    ]
+  }
+}

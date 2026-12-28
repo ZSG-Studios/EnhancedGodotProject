@@ -1,0 +1,187 @@
+diff --git a/thirdparty/vhacd/src/VHACD.cpp b/thirdparty/vhacd/src/VHACD.cpp
+index c294c05d4..6557ec83b 100644
+--- a/thirdparty/vhacd/src/VHACD.cpp
++++ b/thirdparty/vhacd/src/VHACD.cpp
+@@ -114,7 +114,7 @@ inline int32_t FindMinimumElement(const float* const d, float* const m, const in
+     float min = (std::numeric_limits<float>::max)();
+     for (size_t i = begin; i < size_t(end); ++i) {
+         if (d[i] < min) {
+-            idx = i;
++            idx = static_cast<int32_t>(i);
+             min = d[i];
+         }
+     }
+@@ -1071,11 +1071,11 @@ void VHACD::ComputeACD(const Parameters& params)
+                 planes.Resize(0);
+                 if (params.m_mode == 0) {
+                     VoxelSet* vset = (VoxelSet*)pset;
+-                    ComputeAxesAlignedClippingPlanes(*vset, params.m_planeDownsampling, planes);
++                    ComputeAxesAlignedClippingPlanes(*vset, static_cast<short>(params.m_planeDownsampling), planes);
+                 }
+                 else {
+                     TetrahedronSet* tset = (TetrahedronSet*)pset;
+-                    ComputeAxesAlignedClippingPlanes(*tset, params.m_planeDownsampling, planes);
++                    ComputeAxesAlignedClippingPlanes(*tset, static_cast<short>(params.m_planeDownsampling), planes);
+                 }
+ 
+                 if (params.m_logger) {
+@@ -1104,11 +1104,11 @@ void VHACD::ComputeACD(const Parameters& params)
+ 
+                     if (params.m_mode == 0) {
+                         VoxelSet* vset = (VoxelSet*)pset;
+-                        RefineAxesAlignedClippingPlanes(*vset, bestPlane, params.m_planeDownsampling, planesRef);
++                        RefineAxesAlignedClippingPlanes(*vset, bestPlane, static_cast<short>(params.m_planeDownsampling), planesRef);
+                     }
+                     else {
+                         TetrahedronSet* tset = (TetrahedronSet*)pset;
+-                        RefineAxesAlignedClippingPlanes(*tset, bestPlane, params.m_planeDownsampling, planesRef);
++                        RefineAxesAlignedClippingPlanes(*tset, bestPlane, static_cast<short>(params.m_planeDownsampling), planesRef);
+                     }
+ 
+                     if (params.m_logger) {
+@@ -1308,11 +1308,11 @@ void VHACD::MergeConvexHulls(const Parameters& params)
+         costMatrix.Resize(((nConvexHulls * nConvexHulls) - nConvexHulls) >> 1);
+         for (size_t p1 = 1; p1 < nConvexHulls; ++p1) 
+ 		{
+-            const float volume1 = m_convexHulls[p1]->ComputeVolume();
++            const float volume1 = static_cast<float>(m_convexHulls[p1]->ComputeVolume());
+             for (size_t p2 = 0; p2 < p1; ++p2) 
+ 			{
+                 ComputeConvexHull(m_convexHulls[p1], m_convexHulls[p2], pts, &combinedCH);
+-                costMatrix[idx++] = ComputeConcavity(volume1 + m_convexHulls[p2]->ComputeVolume(), combinedCH.ComputeVolume(), m_volumeCH0);
++                costMatrix[idx++] = static_cast<float>(ComputeConcavity(volume1 + m_convexHulls[p2]->ComputeVolume(), combinedCH.ComputeVolume(), m_volumeCH0));
+             }
+         }
+ 
+@@ -1326,7 +1326,7 @@ void VHACD::MergeConvexHulls(const Parameters& params)
+ 
+             // Search for lowest cost
+             float bestCost = (std::numeric_limits<float>::max)();
+-            const size_t addr = FindMinimumElement(costMatrix.Data(), &bestCost, 0, costMatrix.Size());
++            const size_t addr = FindMinimumElement(costMatrix.Data(), &bestCost, 0, static_cast<int32_t>(costMatrix.Size()));
+ 			if ( (costSize-1) < params.m_maxConvexHulls)
+ 			{
+ 				break;
+@@ -1361,18 +1361,18 @@ void VHACD::MergeConvexHulls(const Parameters& params)
+ 
+             // Calculate costs versus the new hull
+             size_t rowIdx = ((p2 - 1) * p2) >> 1;
+-            const float volume1 = m_convexHulls[p2]->ComputeVolume();
++            const float volume1 = static_cast<float>(m_convexHulls[p2]->ComputeVolume());
+             for (size_t i = 0; (i < p2) && (!m_cancel); ++i) 
+ 			{
+                 ComputeConvexHull(m_convexHulls[p2], m_convexHulls[i], pts, &combinedCH);
+-                costMatrix[rowIdx++] = ComputeConcavity(volume1 + m_convexHulls[i]->ComputeVolume(), combinedCH.ComputeVolume(), m_volumeCH0);
++                costMatrix[rowIdx++] = static_cast<float>(ComputeConcavity(volume1 + m_convexHulls[i]->ComputeVolume(), combinedCH.ComputeVolume(), m_volumeCH0));
+             }
+ 
+             rowIdx += p2;
+             for (size_t i = p2 + 1; (i < costSize) && (!m_cancel); ++i) 
+ 			{
+                 ComputeConvexHull(m_convexHulls[p2], m_convexHulls[i], pts, &combinedCH);
+-                costMatrix[rowIdx] = ComputeConcavity(volume1 + m_convexHulls[i]->ComputeVolume(), combinedCH.ComputeVolume(), m_volumeCH0);
++                costMatrix[rowIdx] = static_cast<float>(ComputeConcavity(volume1 + m_convexHulls[i]->ComputeVolume(), combinedCH.ComputeVolume(), m_volumeCH0));
+                 rowIdx += i;
+                 assert(rowIdx >= 0);
+             }
+@@ -1423,7 +1423,7 @@ void VHACD::SimplifyConvexHull(Mesh* const ch, const size_t nvertices, const dou
+         // surface of the original source mesh.
+         // The first step is we need to compute the bounding box of the mesh we are trying to build a convex hull for.
+         // From this bounding box, we compute the length of the diagonal to get a relative size and center for point projection
+-        uint32_t nPoints = ch->GetNPoints();
++        uint32_t nPoints = static_cast<uint32_t>(ch->GetNPoints());
+         Vec3<double> *inputPoints = ch->GetPointsBuffer();
+         Vec3<double> bmin(inputPoints[0]);
+         Vec3<double> bmax(inputPoints[1]);
+diff --git a/thirdparty/vhacd/src/vhacdMesh.cpp b/thirdparty/vhacd/src/vhacdMesh.cpp
+index 2e02f6f09..213b4c082 100644
+--- a/thirdparty/vhacd/src/vhacdMesh.cpp
++++ b/thirdparty/vhacd/src/vhacdMesh.cpp
+@@ -307,14 +307,31 @@ bool Mesh::SaveOFF(const std::string& fileName) const
+     return false;
+ }
+ 
++// MSVC's checked fscanf_s takes the same arguments as fscanf for numeric conversions.
++#ifdef _MSC_VER
++#define VHACD_FSCANF fscanf_s
++#else
++#define VHACD_FSCANF fscanf
++#endif
+ bool Mesh::LoadOFF(const std::string& fileName, bool invert)
+ {
+-    FILE* fid = fopen(fileName.c_str(), "r");
++    FILE* fid = nullptr;
++#ifdef _MSC_VER
++    if (fopen_s(&fid, fileName.c_str(), "r") != 0) {
++        fid = nullptr;
++    }
++#else
++    fid = fopen(fileName.c_str(), "r");
++#endif
+     if (fid) {
+         const std::string strOFF("OFF");
+         char temp[1024];
+         // Bounded to the buffer: a longer first token used to overflow temp.
++#ifdef _MSC_VER
++        fscanf_s(fid, "%1023s", temp, static_cast<unsigned int>(sizeof(temp)));
++#else
+         fscanf(fid, "%1023s", temp);
++#endif
+         if (std::string(temp) != strOFF) {
+             fclose(fid);
+             return false;
+@@ -323,28 +340,28 @@ bool Mesh::LoadOFF(const std::string& fileName, bool invert)
+             int32_t nv = 0;
+             int32_t nf = 0;
+             int32_t ne = 0;
+-            fscanf(fid, "%i", &nv);
+-            fscanf(fid, "%i", &nf);
+-            fscanf(fid, "%i", &ne);
++            VHACD_FSCANF(fid, "%i", &nv);
++            VHACD_FSCANF(fid, "%i", &nf);
++            VHACD_FSCANF(fid, "%i", &ne);
+             m_points.Resize(nv);
+             m_triangles.Resize(nf);
+             Vec3<double> coord;
+             float x, y, z;
+             for (int32_t p = 0; p < nv; p++) {
+-                fscanf(fid, "%f", &x);
+-                fscanf(fid, "%f", &y);
+-                fscanf(fid, "%f", &z);
++                VHACD_FSCANF(fid, "%f", &x);
++                VHACD_FSCANF(fid, "%f", &y);
++                VHACD_FSCANF(fid, "%f", &z);
+                 m_points[p][0] = x;
+                 m_points[p][1] = y;
+                 m_points[p][2] = z;
+             }
+             int32_t i, j, k, s;
+             for (int32_t t = 0; t < nf; ++t) {
+-                fscanf(fid, "%i", &s);
++                VHACD_FSCANF(fid, "%i", &s);
+                 if (s == 3) {
+-                    fscanf(fid, "%i", &i);
+-                    fscanf(fid, "%i", &j);
+-                    fscanf(fid, "%i", &k);
++                    VHACD_FSCANF(fid, "%i", &i);
++                    VHACD_FSCANF(fid, "%i", &j);
++                    VHACD_FSCANF(fid, "%i", &k);
+                     m_triangles[t][0] = i;
+                     if (invert) {
+                         m_triangles[t][1] = k;
+@@ -358,7 +375,7 @@ bool Mesh::LoadOFF(const std::string& fileName, bool invert)
+                 else // Fix me: support only triangular meshes
+                 {
+                     for (int32_t h = 0; h < s; ++h)
+-                        fscanf(fid, "%i", &s);
++                        VHACD_FSCANF(fid, "%i", &s);
+                 }
+             }
+             fclose(fid);
+@@ -369,5 +386,6 @@ bool Mesh::LoadOFF(const std::string& fileName, bool invert)
+     }
+     return true;
+ }
++#undef VHACD_FSCANF
+ #endif // VHACD_DEBUG_MESH
+ }

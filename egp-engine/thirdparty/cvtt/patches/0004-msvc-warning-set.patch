@@ -1,0 +1,311 @@
+diff --git a/thirdparty/cvtt/ConvectionKernels.h b/thirdparty/cvtt/ConvectionKernels.h
+index 3da48405f..ed39b73c7 100644
+--- a/thirdparty/cvtt/ConvectionKernels.h
++++ b/thirdparty/cvtt/ConvectionKernels.h
+@@ -167,14 +167,14 @@ namespace cvtt
+         {
+             for (int i = 0; i < kNumRGBShapes; i++)
+             {
+-                this->rgbShapeList[i] = i;
++                this->rgbShapeList[i] = static_cast<uint8_t>(i);
+                 this->seedPointsForShapeRGB[i] = 4;
+             }
+             this->rgbNumShapesToEvaluate = kNumRGBShapes;
+ 
+             for (int i = 0; i < kNumRGBAShapes; i++)
+             {
+-                this->rgbaShapeList[i] = i;
++                this->rgbaShapeList[i] = static_cast<uint8_t>(i);
+                 this->seedPointsForShapeRGBA[i] = 4;
+             }
+             this->rgbaNumShapesToEvaluate = kNumRGBAShapes;
+diff --git a/thirdparty/cvtt/ConvectionKernels_BC67.cpp b/thirdparty/cvtt/ConvectionKernels_BC67.cpp
+index 877c5b146..ac602112a 100644
+--- a/thirdparty/cvtt/ConvectionKernels_BC67.cpp
++++ b/thirdparty/cvtt/ConvectionKernels_BC67.cpp
+@@ -3721,7 +3721,7 @@ bool cvtt::Kernels::ConfigureBC7EncodingPlanFromFineTuningParams(BC7EncodingPlan
+     {
+         if (encodingPlan.seedPointsForShapeRGB[i] > 0)
+         {
+-            encodingPlan.rgbShapeList[encodingPlan.rgbNumShapesToEvaluate] = i;
++            encodingPlan.rgbShapeList[encodingPlan.rgbNumShapesToEvaluate] = static_cast<uint8_t>(i);
+             encodingPlan.rgbNumShapesToEvaluate++;
+         }
+     }
+@@ -3730,7 +3730,7 @@ bool cvtt::Kernels::ConfigureBC7EncodingPlanFromFineTuningParams(BC7EncodingPlan
+     {
+         if (encodingPlan.seedPointsForShapeRGBA[i] > 0)
+         {
+-            encodingPlan.rgbaShapeList[encodingPlan.rgbaNumShapesToEvaluate] = i;
++            encodingPlan.rgbaShapeList[encodingPlan.rgbaNumShapesToEvaluate] = static_cast<uint8_t>(i);
+             encodingPlan.rgbaNumShapesToEvaluate++;
+         }
+     }
+diff --git a/thirdparty/cvtt/ConvectionKernels_ETC.cpp b/thirdparty/cvtt/ConvectionKernels_ETC.cpp
+index c8415f692..e02353dac 100644
+--- a/thirdparty/cvtt/ConvectionKernels_ETC.cpp
++++ b/thirdparty/cvtt/ConvectionKernels_ETC.cpp
+@@ -136,7 +136,7 @@ void cvtt::Internal::ETCComputer::TestHalfBlock(MFloat &outError, MUInt16 &outSe
+                 error = ComputeErrorWeighted(unquantizedModified[s], preWeightedPixels[px], options);
+ 
+             ParallelMath::FloatCompFlag errorBetter = ParallelMath::Less(error, bestError);
+-            bestSelector = ParallelMath::Select(ParallelMath::FloatFlagToInt16(errorBetter), ParallelMath::MakeUInt16(s), bestSelector);
++            bestSelector = ParallelMath::Select(ParallelMath::FloatFlagToInt16(errorBetter), ParallelMath::MakeUInt16(static_cast<uint16_t>(s)), bestSelector);
+             bestError = ParallelMath::Min(error, bestError);
+         }
+ 
+@@ -193,7 +193,7 @@ void cvtt::Internal::ETCComputer::TestHalfBlockPunchthrough(MFloat &outError, MU
+                 error = ComputeErrorWeighted(unquantizedModified[s], preWeightedPixels[px], options);
+ 
+             ParallelMath::FloatCompFlag errorBetter = ParallelMath::Less(error, bestError);
+-            bestSelector = ParallelMath::Select(ParallelMath::FloatFlagToInt16(errorBetter), ParallelMath::MakeUInt15(s), bestSelector);
++            bestSelector = ParallelMath::Select(ParallelMath::FloatFlagToInt16(errorBetter), ParallelMath::MakeUInt15(static_cast<uint16_t>(s)), bestSelector);
+             bestError = ParallelMath::Min(error, bestError);
+         }
+ 
+@@ -258,8 +258,8 @@ void cvtt::Internal::ETCComputer::FindBestDifferentialCombination(int flip, int
+             {
+                 ParallelMath::PutBoolInt16(bestIsThisMode, block, true);
+                 ParallelMath::PutFloat(bestTotalError, block, bestDiffErrors[0] + bestDiffErrors[1]);
+-                ParallelMath::PutUInt15(bestFlip, block, flip);
+-                ParallelMath::PutUInt15(bestD, block, d);
++                ParallelMath::PutUInt15(bestFlip, block, static_cast<uint16_t>(flip));
++                ParallelMath::PutUInt15(bestD, block, static_cast<uint16_t>(d));
+                 for (int sector = 0; sector < 2; sector++)
+                 {
+                     ParallelMath::PutUInt15(bestColors[sector], block, bestDiffColors[sector]);
+@@ -279,7 +279,7 @@ void cvtt::Internal::ETCComputer::FindBestDifferentialCombination(int flip, int
+                     for (unsigned int i = 0; i < sectorNumAttempts; i++)
+                     {
+                         if (ParallelMath::Extract(drs.diffErrors[sector][i], block) < blockBestTotalError)
+-                            drs.attemptSortIndexes[sector][numSortIndexes[sector]++] = i;
++                            drs.attemptSortIndexes[sector][numSortIndexes[sector]++] = static_cast<uint16_t>(i);
+                     }
+ 
+                     struct SortPredicate
+@@ -338,8 +338,8 @@ void cvtt::Internal::ETCComputer::FindBestDifferentialCombination(int flip, int
+ 
+                             ParallelMath::PutBoolInt16(bestIsThisMode, block, true);
+                             ParallelMath::PutFloat(bestTotalError, block, blockBestTotalError);
+-                            ParallelMath::PutUInt15(bestFlip, block, flip);
+-                            ParallelMath::PutUInt15(bestD, block, d);
++                            ParallelMath::PutUInt15(bestFlip, block, static_cast<uint16_t>(flip));
++                            ParallelMath::PutUInt15(bestD, block, static_cast<uint16_t>(d));
+                             ParallelMath::PutUInt15(bestColors[0], block, diffColor0);
+                             ParallelMath::PutUInt15(bestColors[1], block, diffColor1);
+                             ParallelMath::PutUInt16(bestSelectors[0], block, ParallelMath::Extract(drs.diffSelectors[0][attemptIndex0], block));
+@@ -435,7 +435,7 @@ void cvtt::Internal::ETCComputer::EncodeTMode(uint8_t *outputBuffer, MFloat &bes
+                 if (divisor == 0)
+                     ParallelMath::PutUInt15(isolatedAverageQuantized[ch], block, 0);
+                 else
+-                    ParallelMath::PutUInt15(isolatedAverageQuantized[ch], block, ParallelMath::Extract(numerator, block) / divisor);
++                    ParallelMath::PutUInt15(isolatedAverageQuantized[ch], block, static_cast<uint16_t>(ParallelMath::Extract(numerator, block) / divisor));
+             }
+ 
+             isolatedAverageTargets[ch] = numerator;
+@@ -514,7 +514,7 @@ void cvtt::Internal::ETCComputer::EncodeTMode(uint8_t *outputBuffer, MFloat &bes
+                         if (divisor == 0)
+                             ParallelMath::PutUInt15(divided, block, 0);
+                         else
+-                            ParallelMath::PutUInt15(divided, block, ParallelMath::Extract(numerator, block) / divisor);
++                            ParallelMath::PutUInt15(divided, block, static_cast<uint16_t>(ParallelMath::Extract(numerator, block) / divisor));
+                     }
+                     quantized[ch] = ParallelMath::Min(ParallelMath::MakeUInt15(15), divided);
+                     targets[ch] = numerator;
+@@ -535,7 +535,7 @@ void cvtt::Internal::ETCComputer::EncodeTMode(uint8_t *outputBuffer, MFloat &bes
+                         if (divisor == 0)
+                             ParallelMath::PutUInt15(divided, block, 0);
+                         else
+-                            ParallelMath::PutUInt15(divided, block, ParallelMath::Extract(numerator, block) / divisor);
++                            ParallelMath::PutUInt15(divided, block, static_cast<uint16_t>(ParallelMath::Extract(numerator, block) / divisor));
+                     }
+                     quantized[ch] = ParallelMath::Min(ParallelMath::MakeUInt15(15), divided);
+                 }
+@@ -593,7 +593,7 @@ void cvtt::Internal::ETCComputer::EncodeTMode(uint8_t *outputBuffer, MFloat &bes
+                     MFloat lineError = isUniform ? ComputeErrorUniform(lineColors[i], pixels[px]) : ComputeErrorWeighted(lineColors[i], preWeightedPixels[px], options);
+                     ParallelMath::FloatCompFlag errorBetter = ParallelMath::Less(lineError, pixelError);
+                     pixelError = ParallelMath::Min(lineError, pixelError);
+-                    pixelBestSelector = ParallelMath::Select(ParallelMath::FloatFlagToInt16(errorBetter), ParallelMath::MakeUInt15(i + 1), pixelBestSelector);
++                    pixelBestSelector = ParallelMath::Select(ParallelMath::FloatFlagToInt16(errorBetter), ParallelMath::MakeUInt15(static_cast<uint16_t>(i + 1)), pixelBestSelector);
+                 }
+ 
+                 error = error + pixelError;
+@@ -607,7 +607,7 @@ void cvtt::Internal::ETCComputer::EncodeTMode(uint8_t *outputBuffer, MFloat &bes
+             {
+                 ParallelMath::ConditionalSet(bestLineColor, errorBetter, uniqueQuantizedColors[ci]);
+                 ParallelMath::ConditionalSet(bestSelectors, errorBetter, selectors);
+-                ParallelMath::ConditionalSet(bestTable, errorBetter, ParallelMath::MakeUInt15(table));
++                ParallelMath::ConditionalSet(bestTable, errorBetter, ParallelMath::MakeUInt15(static_cast<uint16_t>(table)));
+                 bestIsThisMode = bestIsThisMode | errorBetter;
+             }
+         }
+@@ -701,7 +701,7 @@ void cvtt::Internal::ETCComputer::EncodeHMode(uint8_t *outputBuffer, MFloat &bes
+                         if (blockSectorCounts == 0)
+                             quantized[ch] = 0;
+                         else
+-                            quantized[ch] = std::min<int16_t>(15, std::max<int16_t>(0, (blockSectorTotals[ch] * 2 + blockSectorCounts * 17 + modifierOffset * offsetPremultiplier)) / (blockSectorCounts * 34));
++                            quantized[ch] = std::min<int16_t>(15, static_cast<int16_t>(std::max<int16_t>(0, static_cast<int16_t>(blockSectorTotals[ch] * 2 + blockSectorCounts * 17 + modifierOffset * offsetPremultiplier)) / (blockSectorCounts * 34)));
+                     }
+ 
+                     uint16_t packedColor = (quantized[0] << 10) | (quantized[1] << 5) | quantized[2];
+@@ -712,7 +712,7 @@ void cvtt::Internal::ETCComputer::EncodeHMode(uint8_t *outputBuffer, MFloat &bes
+                     }
+                 }
+ 
+-                ParallelMath::PutUInt15(he.numUniqueColors[sector], block, blockNumUniqueColors);
++                ParallelMath::PutUInt15(he.numUniqueColors[sector], block, static_cast<uint16_t>(blockNumUniqueColors));
+ 
+                 int baseIndex = 0;
+                 if (sector == 1)
+@@ -748,8 +748,8 @@ void cvtt::Internal::ETCComputer::EncodeHMode(uint8_t *outputBuffer, MFloat &bes
+                 MUInt15 quantizedChannel = ParallelMath::RightShift(he.uniqueQuantizedColors[ci], ((2 - ch) * 5)) & fifteen;
+ 
+                 MUInt15 unquantizedColor = (quantizedChannel << 4) | quantizedChannel;
+-                colors[0][ch] = ParallelMath::Min(twoFiftyFive, unquantizedColor + modifier);
+-                colors[1][ch] = ParallelMath::ToUInt15(ParallelMath::Max(zeroS16, ParallelMath::LosslessCast<MSInt16>::Cast(unquantizedColor) - ParallelMath::MakeSInt16(modifier)));
++                colors[0][ch] = ParallelMath::Min(twoFiftyFive, unquantizedColor + static_cast<int16_t>(modifier));
++                colors[1][ch] = ParallelMath::ToUInt15(ParallelMath::Max(zeroS16, ParallelMath::LosslessCast<MSInt16>::Cast(unquantizedColor) - ParallelMath::MakeSInt16(static_cast<int16_t>(modifier))));
+             }
+ 
+             MUInt16 signBits = ParallelMath::MakeUInt16(0);
+@@ -844,7 +844,7 @@ void cvtt::Internal::ETCComputer::EncodeHMode(uint8_t *outputBuffer, MFloat &bes
+             if (ParallelMath::AnySet(totalErrorBetter16))
+             {
+                 bestIsThisMode = bestIsThisMode | totalErrorBetter16;
+-                ParallelMath::ConditionalSet(bestTable, totalErrorBetter16, ParallelMath::MakeUInt15(table));
++                ParallelMath::ConditionalSet(bestTable, totalErrorBetter16, ParallelMath::MakeUInt15(static_cast<uint16_t>(table)));
+                 ParallelMath::ConditionalSet(bestColors[0], totalErrorBetter16, color0);
+                 ParallelMath::ConditionalSet(bestColors[1], totalErrorBetter16, color1);
+                 ParallelMath::ConditionalSet(bestSectorBits, totalErrorBetter16, sectorBits);
+@@ -957,9 +957,9 @@ void cvtt::Internal::ETCComputer::EncodeVirtualTModePunchthrough(uint8_t *output
+                 }
+                 else
+                 {
+-                    ParallelMath::PutUInt15(isolatedAverageQuantized[ch], block, ParallelMath::Extract(numerator, block) / divisor);
++                    ParallelMath::PutUInt15(isolatedAverageQuantized[ch], block, static_cast<uint16_t>(ParallelMath::Extract(numerator, block) / divisor));
+                     for (int table = 0; table < 8; table++)
+-                        ParallelMath::PutUInt15(hModeIsolatedQuantized[table][ch], block, ParallelMath::Extract(hModeIsolatedNumerators[table], block) / divisor);
++                        ParallelMath::PutUInt15(hModeIsolatedQuantized[table][ch], block, static_cast<uint16_t>(ParallelMath::Extract(hModeIsolatedNumerators[table], block) / divisor));
+                 }
+             }
+ 
+@@ -1046,7 +1046,7 @@ void cvtt::Internal::ETCComputer::EncodeVirtualTModePunchthrough(uint8_t *output
+                         if (divisor == 0)
+                             ParallelMath::PutUInt15(divided, block, 0);
+                         else
+-                            ParallelMath::PutUInt15(divided, block, ParallelMath::Extract(numerator, block) / divisor);
++                            ParallelMath::PutUInt15(divided, block, static_cast<uint16_t>(ParallelMath::Extract(numerator, block) / divisor));
+                     }
+                     quantized[ch] = ParallelMath::Min(ParallelMath::MakeUInt15(15), divided);
+                     targets[ch] = numerator;
+@@ -1067,7 +1067,7 @@ void cvtt::Internal::ETCComputer::EncodeVirtualTModePunchthrough(uint8_t *output
+                         if (divisor == 0)
+                             ParallelMath::PutUInt15(divided, block, 0);
+                         else
+-                            ParallelMath::PutUInt15(divided, block, ParallelMath::Extract(numerator, block) / divisor);
++                            ParallelMath::PutUInt15(divided, block, static_cast<uint16_t>(ParallelMath::Extract(numerator, block) / divisor));
+                     }
+                     quantized[ch] = ParallelMath::Min(ParallelMath::MakeUInt15(15), divided);
+                 }
+@@ -1190,7 +1190,7 @@ void cvtt::Internal::ETCComputer::EncodeVirtualTModePunchthrough(uint8_t *output
+                 bestError = ParallelMath::Min(bestError, roundBestError);
+                 ParallelMath::ConditionalSet(bestLineColor, errorBetter, uniqueQuantizedColors[ci]);
+                 ParallelMath::ConditionalSet(bestSelectors, errorBetter, selectors);
+-                ParallelMath::ConditionalSet(bestTable, errorBetter, ParallelMath::MakeUInt15(table));
++                ParallelMath::ConditionalSet(bestTable, errorBetter, ParallelMath::MakeUInt15(static_cast<uint16_t>(table)));
+                 ParallelMath::ConditionalSet(bestIsHMode, errorBetter, useHMode);
+                 ParallelMath::ConditionalSet(bestHModeColor2, errorBetter, packedHModeColor2);
+                 
+@@ -1441,7 +1441,7 @@ void cvtt::Internal::ETCComputer::EncodePlanar(uint8_t *outputBuffer, MFloat &be
+ 
+             for (int px = 0; px < 16; px++)
+             {
+-                MUInt15 pxv = ParallelMath::MakeUInt15(px);
++                MUInt15 pxv = ParallelMath::MakeUInt15(static_cast<uint16_t>(px));
+                 MSInt16 x = ParallelMath::LosslessCast<MSInt16>::Cast(pxv & ParallelMath::MakeUInt15(3));
+                 MSInt16 y = ParallelMath::LosslessCast<MSInt16>::Cast(ParallelMath::RightShift(pxv, 2));
+ 
+@@ -1505,7 +1505,7 @@ void cvtt::Internal::ETCComputer::EncodePlanar(uint8_t *outputBuffer, MFloat &be
+ 
+                         for (int px = 0; px < 16; px++)
+                         {
+-                            MUInt15 pxv = ParallelMath::MakeUInt15(px);
++                            MUInt15 pxv = ParallelMath::MakeUInt15(static_cast<uint16_t>(px));
+                             MSInt16 x = ParallelMath::LosslessCast<MSInt16>::Cast(pxv & ParallelMath::MakeUInt15(3));
+                             MSInt16 y = ParallelMath::LosslessCast<MSInt16>::Cast(ParallelMath::RightShift(pxv, 2));
+ 
+@@ -2777,12 +2777,12 @@ void cvtt::Internal::ETCComputer::CompressETC1BlockInternal(MFloat &bestTotalErr
+ 								bestIndError[sector] = ParallelMath::Min(error, bestIndError[sector]);
+ 								ParallelMath::ConditionalSet(bestIndSelectors[sector], errorBetter, selectors);
+                                 ParallelMath::ConditionalSet(bestIndColors[sector], errorBetter, candidateColor);
+-                                ParallelMath::ConditionalSet(bestIndTable[sector], errorBetter, ParallelMath::MakeUInt15(table));
++                                ParallelMath::ConditionalSet(bestIndTable[sector], errorBetter, ParallelMath::MakeUInt15(static_cast<uint16_t>(table)));
+ 							}
+ 						}
+ 						else
+ 						{
+-                            ParallelMath::Int16CompFlag isInBounds = ParallelMath::Less(ParallelMath::MakeUInt15(i), numUniqueColors);
++                            ParallelMath::Int16CompFlag isInBounds = ParallelMath::Less(ParallelMath::MakeUInt15(static_cast<uint16_t>(i)), numUniqueColors);
+ 
+ 							MUInt15 storageIndexes = drs.diffNumAttempts[sector];
+                             drs.diffNumAttempts[sector] = drs.diffNumAttempts[sector] + ParallelMath::SelectOrZero(isInBounds, ParallelMath::MakeUInt15(1));
+@@ -2794,7 +2794,7 @@ void cvtt::Internal::ETCComputer::CompressETC1BlockInternal(MFloat &bestTotalErr
+                                 ParallelMath::PutFloat(drs.diffErrors[sector][storageIndex], block, ParallelMath::Extract(error, block));
+                                 ParallelMath::PutUInt16(drs.diffSelectors[sector][storageIndex], block, ParallelMath::Extract(selectors, block));
+                                 ParallelMath::PutUInt15(drs.diffColors[sector][storageIndex], block, ParallelMath::Extract(candidateColor, block));
+-                                ParallelMath::PutUInt15(drs.diffTables[sector][storageIndex], block, table);
++                                ParallelMath::PutUInt15(drs.diffTables[sector][storageIndex], block, static_cast<uint16_t>(table));
+                             }
+ 						}
+ 					}
+@@ -2810,8 +2810,8 @@ void cvtt::Internal::ETCComputer::CompressETC1BlockInternal(MFloat &bestTotalErr
+                     bestIsThisMode = bestIsThisMode | errorBetter;
+ 
+ 					bestTotalError = ParallelMath::Min(bestTotalError, bestIndErrorTotal);
+-					ParallelMath::ConditionalSet(bestFlip, errorBetter, ParallelMath::MakeUInt15(flip));
+-                    ParallelMath::ConditionalSet(bestD, errorBetter, ParallelMath::MakeUInt15(d));
++					ParallelMath::ConditionalSet(bestFlip, errorBetter, ParallelMath::MakeUInt15(static_cast<uint16_t>(flip)));
++                    ParallelMath::ConditionalSet(bestD, errorBetter, ParallelMath::MakeUInt15(static_cast<uint16_t>(d)));
+ 					for (int sector = 0; sector < 2; sector++)
+ 					{
+                         ParallelMath::ConditionalSet(bestColors[sector], errorBetter, bestIndColors[sector]);
+@@ -2941,7 +2941,7 @@ void cvtt::Internal::ETCComputer::CompressETC1PunchthroughBlockInternal(MFloat &
+                 MUInt15 quantized[3];
+                 for (int om = -sectorMaxOpaque; om <= sectorMaxOpaque; om++)
+                 {
+-                    MSInt16 clampedOffsetMult = ParallelMath::Max(ParallelMath::Min(ParallelMath::MakeSInt16(om), sectorNumOpaqueSigned), negSectorNumOpaqueSigned);
++                    MSInt16 clampedOffsetMult = ParallelMath::Max(ParallelMath::Min(ParallelMath::MakeSInt16(static_cast<int16_t>(om)), sectorNumOpaqueSigned), negSectorNumOpaqueSigned);
+                     MSInt16 offset = ParallelMath::CompactMultiply(clampedOffsetMult, modifiers[table]);
+ 
+                     for (int ch = 0; ch < 3; ch++)
+@@ -3000,7 +3000,7 @@ void cvtt::Internal::ETCComputer::CompressETC1PunchthroughBlockInternal(MFloat &
+                     MUInt15 candidateColor = possibleColors[i];
+ 					TestHalfBlockPunchthrough(error, selectors, candidateColor, sectorPixels[flip][sector], sectorPreWeightedPixels[flip][sector], sectorTransparent[flip][sector], modifiers[table], options);
+ 
+-                    ParallelMath::Int16CompFlag isInBounds = ParallelMath::Less(ParallelMath::MakeUInt15(i), numUniqueColors);
++                    ParallelMath::Int16CompFlag isInBounds = ParallelMath::Less(ParallelMath::MakeUInt15(static_cast<uint16_t>(i)), numUniqueColors);
+ 
+ 					MUInt15 storageIndexes = drs.diffNumAttempts[sector];
+                     drs.diffNumAttempts[sector] = drs.diffNumAttempts[sector] + ParallelMath::SelectOrZero(isInBounds, ParallelMath::MakeUInt15(1));
+@@ -3012,7 +3012,7 @@ void cvtt::Internal::ETCComputer::CompressETC1PunchthroughBlockInternal(MFloat &
+                         ParallelMath::PutFloat(drs.diffErrors[sector][storageIndex], block, ParallelMath::Extract(error, block));
+                         ParallelMath::PutUInt16(drs.diffSelectors[sector][storageIndex], block, ParallelMath::Extract(selectors, block));
+                         ParallelMath::PutUInt15(drs.diffColors[sector][storageIndex], block, ParallelMath::Extract(candidateColor, block));
+-                        ParallelMath::PutUInt15(drs.diffTables[sector][storageIndex], block, table);
++                        ParallelMath::PutUInt15(drs.diffTables[sector][storageIndex], block, static_cast<uint16_t>(table));
+                     }
+                 }
+             }
+diff --git a/thirdparty/cvtt/ConvectionKernels_S3TC.cpp b/thirdparty/cvtt/ConvectionKernels_S3TC.cpp
+index 369a9fec2..785b6d8dd 100644
+--- a/thirdparty/cvtt/ConvectionKernels_S3TC.cpp
++++ b/thirdparty/cvtt/ConvectionKernels_S3TC.cpp
+@@ -183,7 +183,7 @@ void cvtt::Internal::S3TCComputer::TestSingleColor(uint32_t flags, const MUInt15
+         for (int px = 0; px < 16; px++)
+             ParallelMath::ConditionalSet(bestIndexes[px], better16, vindexes);
+ 
+-        ParallelMath::ConditionalSet(bestRange, better16, ParallelMath::MakeUInt15(range));
++        ParallelMath::ConditionalSet(bestRange, better16, ParallelMath::MakeUInt15(static_cast<uint16_t>(range)));
+     }
+ }
+ 

@@ -1,0 +1,38 @@
+diff --git a/thirdparty/libtheora/info.c b/thirdparty/libtheora/info.c
+index 8e3e20b67..1296258ac 100644
+--- a/thirdparty/libtheora/info.c
++++ b/thirdparty/libtheora/info.c
+@@ -15,6 +15,7 @@
+ 
+  ********************************************************************/
+ 
++#include <limits.h>
+ #include <stdlib.h>
+ #include <ctype.h>
+ #include <string.h>
+@@ -55,9 +56,12 @@ void th_comment_init(th_comment *_tc){
+ }
+ 
+ void th_comment_add(th_comment *_tc,const char *_comment){
+-  char **user_comments;
+-  int   *comment_lengths;
+-  int    comment_len;
++  char  **user_comments;
++  int    *comment_lengths;
++  size_t  comment_len;
++  comment_len=strlen(_comment);
++  /*The comment lengths are stored as int.*/
++  if(comment_len>INT_MAX)return;
+   user_comments=_ogg_realloc(_tc->user_comments,
+    (_tc->comments+2)*sizeof(*_tc->user_comments));
+   if(user_comments==NULL)return;
+@@ -66,8 +70,7 @@ void th_comment_add(th_comment *_tc,const char *_comment){
+    (_tc->comments+2)*sizeof(*_tc->comment_lengths));
+   if(comment_lengths==NULL)return;
+   _tc->comment_lengths=comment_lengths;
+-  comment_len=strlen(_comment);
+-  comment_lengths[_tc->comments]=comment_len;
++  comment_lengths[_tc->comments]=(int)(comment_len);
+   user_comments[_tc->comments]=_ogg_malloc(comment_len+1);
+   if(user_comments[_tc->comments]==NULL)return;
+   memcpy(_tc->user_comments[_tc->comments],_comment,comment_len+1);

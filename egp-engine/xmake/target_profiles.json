@@ -1,0 +1,37 @@
+{
+  "editor": {
+    "name": "editor",
+    "directory": "engine",
+    "tools": true,
+    "debug_features": true,
+    "mode": null,
+    "excluded_modules": []
+  },
+  "template_debug": {
+    "name": "template_debug",
+    "directory": "engine-template-debug",
+    "tools": false,
+    "debug_features": true,
+    "mode": "debug",
+    "excluded_modules": [
+      "betsy",
+      "cvtt",
+      "lightmapper_rd",
+      "xatlas_unwrap"
+    ]
+  },
+  "template_release": {
+    "name": "template_release",
+    "directory": "engine-template-release",
+    "tools": false,
+    "debug_features": false,
+    "mode": "release",
+    "excluded_modules": [
+      "betsy",
+      "cvtt",
+      "lightmapper_rd",
+      "xatlas_unwrap",
+      "objectdb_profiler"
+    ]
+  }
+}

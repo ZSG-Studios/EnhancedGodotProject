@@ -1,0 +1,158 @@
+diff --git a/thirdparty/libktx/lib/hashlist.c b/thirdparty/libktx/lib/hashlist.c
+index 62bc978417bd8f4f1d1dba8f5a8658775fe5cf68..3df46795ef743345068555447ae4c82674606492 100644
+--- a/thirdparty/libktx/lib/hashlist.c
++++ b/thirdparty/libktx/lib/hashlist.c
+@@ -175,12 +175,6 @@ ktxHashList_Destroy(ktxHashList* pHead)
+     free(pHead);
+ }
+ 
+-#if !__clang__ && __GNUC__ // Grumble clang grumble
+-// These are in uthash.h macros. I don't want to change that file.
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+-#endif
+-
+ /**
+  * @memberof ktxHashList @public
+  * @~English
+@@ -354,10 +348,6 @@ ktxHashList_FindValue(ktxHashList *pHead, const char* key, unsigned int* pValueL
+         return KTX_INVALID_VALUE;
+ }
+ 
+-#if !__clang__ && __GNUC__
+-#pragma GCC diagnostic pop
+-#endif
+-
+ /**
+  * @memberof ktxHashList @public
+  * @~English
+diff --git a/thirdparty/libktx/lib/miniz_wrapper.cpp b/thirdparty/libktx/lib/miniz_wrapper.cpp
+index bbbd9a802bedcdc33175da858dc6fd5b6d942aa7..f38400d24a2004451d8af7d4ffb97346d78751da 100644
+--- a/thirdparty/libktx/lib/miniz_wrapper.cpp
++++ b/thirdparty/libktx/lib/miniz_wrapper.cpp
+@@ -25,15 +25,7 @@
+ #if !KTX_FEATURE_WRITE
+ // The reader does not link with the basisu components that already include a
+ // definition of miniz so we include it here explicitly.
+-#ifdef __GNUC__
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wextra"
+-#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+-#endif
+ #include "encoder/basisu_miniz.h"
+-#ifdef __GNUC__
+-#pragma GCC diagnostic pop
+-#endif
+ #else
+ // Otherwise we only declare the interfaces and link with the basisu version.
+ // This is needed because while miniz is defined as a header in basisu it's
+diff --git a/thirdparty/libktx/lib/texture.c b/thirdparty/libktx/lib/texture.c
+index afd385ac573340c5e652087ca6091054e292a603..66efadddf73be96a7c2f224742167e9386312560 100644
+--- a/thirdparty/libktx/lib/texture.c
++++ b/thirdparty/libktx/lib/texture.c
+@@ -17,7 +17,6 @@
+  */
+ 
+ #if defined(_WIN32)
+-  #define _CRT_SECURE_NO_WARNINGS
+   #ifndef __cplusplus
+     #undef inline
+     #define inline __inline
+diff --git a/thirdparty/libktx/lib/texture1.c b/thirdparty/libktx/lib/texture1.c
+index 1dfa88c1879b3be902f10274d15fbfa9ea07fbdc..a2a4597dcbc858b31d87e6523c2b7cf7f39b17bd 100644
+--- a/thirdparty/libktx/lib/texture1.c
++++ b/thirdparty/libktx/lib/texture1.c
+@@ -16,10 +16,6 @@
+  * @author Mark Callow, github.com/MarkCallow
+  */
+ 
+-#if defined(_WIN32)
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+-
+ #include <stdlib.h>
+ #include <string.h>
+ 
+@@ -336,10 +332,19 @@ ktxTexture1_constructFromStreamAndHeader(ktxTexture1* This, ktxStream* pStream,
+                     ktx_uint32_t count;
+                     char orient[4] = {0, 0, 0, 0};
+ 
++                    // sscanf is deprecated by the MSVC CRT (C4996); sscanf_s takes
++                    // the buffer size after each %c target.
++#ifdef _MSC_VER
++                    count = sscanf_s(orientation, KTX_ORIENTATION3_FMT,
++                                     &orient[0], 1u,
++                                     &orient[1], 1u,
++                                     &orient[2], 1u);
++#else
+                     count = sscanf(orientation, KTX_ORIENTATION3_FMT,
+                                    &orient[0],
+                                    &orient[1],
+                                    &orient[2]);
++#endif
+ 
+                     if (count > This->numDimensions) {
+                         // KTX 1 is less strict than KTX2 so there is a chance
+diff --git a/thirdparty/libktx/lib/texture2.c b/thirdparty/libktx/lib/texture2.c
+index 1349380a575d79d085f809f8433e0640105e94c3..e161bb0aeb8842158023d7e79694a753e8198291 100644
+--- a/thirdparty/libktx/lib/texture2.c
++++ b/thirdparty/libktx/lib/texture2.c
+@@ -16,10 +16,6 @@
+  * @author Mark Callow, github.com/MarkCallow
+  */
+ 
+-#if defined(_WIN32)
+-#define _CRT_SECURE_NO_WARNINGS
+-#endif
+-
+ #include <assert.h>
+ #include <stdint.h>
+ #include <stdlib.h>
+diff --git a/thirdparty/libktx/lib/uthash.h b/thirdparty/libktx/lib/uthash.h
+index aa4729027cbd531042a38575bae7a88e03144df3..787684e5bf5b690a6f544320135fc4b2900ee9c8 100644
+--- a/thirdparty/libktx/lib/uthash.h
++++ b/thirdparty/libktx/lib/uthash.h
+@@ -53,6 +53,16 @@ typedef unsigned int uint32_t;
+ #define uthash_noexpand_fyi(tbl)          /* can be defined to log noexpand  */
+ #define uthash_expand_fyi(tbl)            /* can be defined to log expands   */
+ 
++/* Marks an intended switch fall-through in the hash function macros below. */
++#if defined(__has_attribute)
++#if __has_attribute(fallthrough)
++#define UTHASH_FALLTHROUGH __attribute__((fallthrough))
++#endif
++#endif
++#ifndef UTHASH_FALLTHROUGH
++#define UTHASH_FALLTHROUGH
++#endif
++
+ /* initial number of buckets */
+ #define HASH_INITIAL_NUM_BUCKETS 32      /* initial number of buckets        */
+ #define HASH_INITIAL_NUM_BUCKETS_LOG2 5  /* lg2 of initial number of buckets */
+@@ -390,16 +400,16 @@ do {
+   }                                                                              \
+   hashv += keylen;                                                               \
+   switch ( _hj_k ) {                                                             \
+-     case 11: hashv += ( (unsigned)_hj_key[10] << 24 );                          \
+-     case 10: hashv += ( (unsigned)_hj_key[9] << 16 );                           \
+-     case 9:  hashv += ( (unsigned)_hj_key[8] << 8 );                            \
+-     case 8:  _hj_j += ( (unsigned)_hj_key[7] << 24 );                           \
+-     case 7:  _hj_j += ( (unsigned)_hj_key[6] << 16 );                           \
+-     case 6:  _hj_j += ( (unsigned)_hj_key[5] << 8 );                            \
+-     case 5:  _hj_j += _hj_key[4];                                               \
+-     case 4:  _hj_i += ( (unsigned)_hj_key[3] << 24 );                           \
+-     case 3:  _hj_i += ( (unsigned)_hj_key[2] << 16 );                           \
+-     case 2:  _hj_i += ( (unsigned)_hj_key[1] << 8 );                            \
++     case 11: hashv += ( (unsigned)_hj_key[10] << 24 ); UTHASH_FALLTHROUGH;      \
++     case 10: hashv += ( (unsigned)_hj_key[9] << 16 ); UTHASH_FALLTHROUGH;       \
++     case 9:  hashv += ( (unsigned)_hj_key[8] << 8 ); UTHASH_FALLTHROUGH;        \
++     case 8:  _hj_j += ( (unsigned)_hj_key[7] << 24 ); UTHASH_FALLTHROUGH;       \
++     case 7:  _hj_j += ( (unsigned)_hj_key[6] << 16 ); UTHASH_FALLTHROUGH;       \
++     case 6:  _hj_j += ( (unsigned)_hj_key[5] << 8 ); UTHASH_FALLTHROUGH;        \
++     case 5:  _hj_j += _hj_key[4]; UTHASH_FALLTHROUGH;                           \
++     case 4:  _hj_i += ( (unsigned)_hj_key[3] << 24 ); UTHASH_FALLTHROUGH;       \
++     case 3:  _hj_i += ( (unsigned)_hj_key[2] << 16 ); UTHASH_FALLTHROUGH;       \
++     case 2:  _hj_i += ( (unsigned)_hj_key[1] << 8 ); UTHASH_FALLTHROUGH;        \
+      case 1:  _hj_i += _hj_key[0];                                               \
+   }                                                                              \
+   HASH_JEN_MIX(_hj_i, _hj_j, hashv);                                             \

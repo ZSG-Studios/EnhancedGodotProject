@@ -1,0 +1,36 @@
+diff --git a/thirdparty/tinyexr/src/safec.h b/thirdparty/tinyexr/src/safec.h
+--- a/thirdparty/tinyexr/src/safec.h
++++ b/thirdparty/tinyexr/src/safec.h
+@@ -228,7 +228,7 @@
+    held to its signature); a function whose body would pass them is rejected,
+    so the lines that need it go in an `__unsafe { }` block instead. Elsewhere
+    it expands to nothing, and `__unsafe { ... }` is an ordinary block. */
+-#if defined(__has_c_attribute) && !defined(__SAFEC_EDITOR)
++#if defined(__clang__) && defined(__has_c_attribute) && !defined(__SAFEC_EDITOR)
+ #if __has_c_attribute(clang::suppress)
+ #define __unsafe [[clang::suppress("safe-c")]]
+ #endif
+@@ -329,8 +329,23 @@
+ #define _Private
+ #define _Until_next_call
+ #define _Send
++#if defined(_MSC_VER) && !defined(__cplusplus)
++#include <string.h>
++/* MSVC object pointers share the void pointer representation. Copy the bytes
++   to move the pointer without accessing its storage through an aliased type. */
++static inline void *safec_take_object_pointer(void *slot)
++{
++  void *value;
++  void *empty = NULL;
++  memcpy(&value, slot, sizeof(value));
++  memcpy(slot, &empty, sizeof(empty));
++  return value;
++}
++#define _Take(lv) safec_take_object_pointer(&(lv))
++#else
+ /* Evaluates lv twice; fine for the plain lvalues take is used on. */
+ #define _Take(lv) ({ __typeof__(lv) __safec_t = (lv); (lv) = 0; __safec_t; })
++#endif
+ #endif
+
+ #if !(defined(__clang__) && !defined(__SAFEC_EDITOR))

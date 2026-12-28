@@ -1,0 +1,971 @@
+diff --git a/thirdparty/basis_universal/encoder/3rdparty/android_astc_decomp.cpp b/thirdparty/basis_universal/encoder/3rdparty/android_astc_decomp.cpp
+index cfd7167e3d31a407aa65ff3eb12889b46ef22ae3..291459a6f4d1c4de26b688c0cce259d5e4428536 100644
+--- a/thirdparty/basis_universal/encoder/3rdparty/android_astc_decomp.cpp
++++ b/thirdparty/basis_universal/encoder/3rdparty/android_astc_decomp.cpp
+@@ -60,19 +60,14 @@ typedef uint64_t deUint64;
+ 
+ #define DE_ASSERT assert
+ 
+-#ifdef _MSC_VER
+-#pragma warning (disable:4505) // unreferenced local function has been removed
+-#elif defined(__GNUC__)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wunused-function"
+-#endif
+-
+ namespace basisu_astc
+ {
+     template <typename S> inline S maximum(S a, S b) { return (a > b) ? a : b; }
+     template <typename S> inline S maximum(S a, S b, S c) { return maximum(maximum(a, b), c); }
+     template <typename S> inline S maximum(S a, S b, S c, S d) { return maximum(maximum(maximum(a, b), c), d); }
+ 
++#ifndef NDEBUG
++    // Only DE_ASSERT (assert) uses these.
+     static bool inBounds(int v, int l, int h)
+     {
+         return (v >= l) && (v < h);
+@@ -82,6 +77,7 @@ namespace basisu_astc
+     {
+         return (v >= l) && (v <= h);
+     }
++#endif
+ 
+     template<typename T>
+     static inline T max(T a, T b)
+@@ -213,10 +209,13 @@ namespace basisu_astc
+         return (a + b - 1) / b;
+     }
+ 
++#ifndef NDEBUG
++    // Only DE_ASSERT (assert) uses this.
+     static bool deInBounds32(uint32_t v, uint32_t l, uint32_t h)
+     {
+         return (v >= l) && (v < h);
+     }
++#endif
+ 
+ namespace astc
+ {
+@@ -862,32 +861,17 @@ void decodeISETritBlock (ISEDecodedResult* dst, int numValues, BitAccessStream&
+     m[4]            = data.getNext(numBits);
+     deUint32 T7     = data.getNext(1);
+ 
+-#ifndef __clang__
+-#ifndef __EMSCRIPTEN__
+-#ifdef __GNUC__
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough="
+-#endif
+-#endif
+-#endif
+     switch (numValues)
+     {
+         // \note Fall-throughs.
+-        case 1: T23     = 0;
+-        case 2: T4      = 0;
+-        case 3: T56     = 0;
+-        case 4: T7      = 0;
++        case 1: T23     = 0; [[fallthrough]];
++        case 2: T4      = 0; [[fallthrough]];
++        case 3: T56     = 0; [[fallthrough]];
++        case 4: T7      = 0; [[fallthrough]];
+         case 5: break;
+         default:
+             DE_ASSERT(false);
+     }
+-#ifndef __clang__
+-#ifndef __EMSCRIPTEN__
+-#ifdef __GNUC__
+-#pragma GCC diagnostic pop
+-#endif
+-#endif
+-#endif
+ 
+     const deUint32 T = (T7 << 7) | (T56 << 5) | (T4 << 4) | (T23 << 2) | (T01 << 0);
+ 
+@@ -932,32 +916,16 @@ void decodeISEQuintBlock (ISEDecodedResult* dst, int numValues, BitAccessStream&
+     m[2]            = data.getNext(numBits);
+     deUint32 Q56    = data.getNext(2);
+ 
+-#ifndef __clang__
+-#ifndef __EMSCRIPTEN__
+-#ifdef __GNUC__
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough="
+-#endif
+-#endif
+-#endif
+     switch (numValues)
+     {
+         // \note Fall-throughs.
+-        case 1: Q34     = 0;
+-        case 2: Q56     = 0;
++        case 1: Q34     = 0; [[fallthrough]];
++        case 2: Q56     = 0; [[fallthrough]];
+         case 3: break;
+         default:
+             DE_ASSERT(false);
+     }
+ 
+-#ifndef __clang__
+-#ifndef __EMSCRIPTEN__
+-#ifdef __GNUC__
+-#pragma GCC diagnostic pop
+-#endif
+-#endif
+-#endif
+-
+     const deUint32 Q = (Q56 << 5) | (Q34 << 3) | (Q012 << 0);
+ 
+     static const deUint32 quintsFromQ[256][3] =
+@@ -2091,8 +2059,4 @@ bool is_hdr(const uint8_t* data, int blockWidth, int blockHeight, bool& is_hdr_f
+ 
+ } // basisu_astc
+ 
+-#if defined(__GNUC__)
+-#pragma GCC diagnostic pop
+-#endif
+-
+ #endif // BASISU_DISABLE_ANDROID_ASTC_DECOMP
+diff --git a/thirdparty/basis_universal/encoder/basisu_backend.cpp b/thirdparty/basis_universal/encoder/basisu_backend.cpp
+index adc791eff762318992157cde213863ed7ca99bf0..e523ff2707f805e3e903886785d18d12393947ff 100644
+--- a/thirdparty/basis_universal/encoder/basisu_backend.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_backend.cpp
+@@ -851,7 +851,9 @@ namespace basisu
+ 								//const int MAX_ENDPOINT_SEARCH_DIST = (m_params.m_compression_level >= 2) ? 64 : 32;
+ 								const int MAX_ENDPOINT_SEARCH_DIST = (m_params.m_compression_level >= 2) ? 64 : 16;
+ 
++#if BASISU_SUPPORT_SSE
+ 								if (!g_cpu_supports_sse41)
++#endif
+ 								{
+ 									const uint64_t initial_best_trial_err = UINT64_MAX;
+ 									uint64_t best_trial_err = initial_best_trial_err;
+@@ -914,9 +916,9 @@ namespace basisu
+ 										total_endpoint_indices_remapped++;
+ 									}
+ 								}
++#if BASISU_SUPPORT_SSE
+ 								else
+ 								{
+-#if BASISU_SUPPORT_SSE
+ 									uint8_t block_selectors[16];
+ 									for (uint32_t i = 0; i < 16; i++)
+ 										block_selectors[i] = (uint8_t)etc_blk.get_selector(i & 3, i >> 2);
+@@ -990,8 +992,8 @@ namespace basisu
+ 
+ 										total_endpoint_indices_remapped++;
+ 									}
+-#endif // BASISU_SUPPORT_SSE
+ 								} // if (!g_cpu_supports_sse41)
++#endif // BASISU_SUPPORT_SSE
+ 															
+ 							} // if (cur_err)
+ 
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.cpp b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+index cce4d5e7c0f46fa8eee9c5d96b992158248c071a..93bb9977797fc2f93e1db58cca35d148932e90cd 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_enc.cpp
+@@ -675,7 +675,7 @@ namespace basisu
+ 			return false;
+ 		}
+ 
+-		if (sizeof(void *) == sizeof(uint32_t))
++		if constexpr (sizeof(void *) == sizeof(uint32_t))
+ 		{
+ 			if (((uint64_t)w * h * n_chans) > MAX_32BIT_ALLOC_SIZE)
+ 			{
+@@ -1155,7 +1155,7 @@ namespace basisu
+ 		}
+ 		fseek(pFile, 0, SEEK_SET);
+ 
+-		if (sizeof(size_t) == sizeof(uint32_t))
++		if constexpr (sizeof(size_t) == sizeof(uint32_t))
+ 		{
+ 			if (filesize > 0x70000000)
+ 			{
+@@ -4030,7 +4030,7 @@ namespace basisu
+ 				}
+ 			}
+ 		}
+-		else if (RGBE_FORCE_OLD_CRUNCH)
++		else if constexpr (RGBE_FORCE_OLD_CRUNCH)
+ 		{
+ 			for (uint32_t y = 0; y < height; y++)
+ 			{
+diff --git a/thirdparty/basis_universal/encoder/basisu_enc.h b/thirdparty/basis_universal/encoder/basisu_enc.h
+index 1a9c28b5675ffa624ab0f1ec8cf3b03f124efa55..b1d3d3a628144894e3230bc04788fa65dbdf4d15 100644
+--- a/thirdparty/basis_universal/encoder/basisu_enc.h
++++ b/thirdparty/basis_universal/encoder/basisu_enc.h
+@@ -405,7 +405,7 @@ namespace basisu
+ 		inline vec &set(T v0, T v1)
+ 		{
+ 			m_v[0] = v0;
+-			if (N >= 2)
++			if constexpr (N >= 2)
+ 			{
+ 				m_v[1] = v1;
+ 				clear_elements(2, N);
+@@ -416,10 +416,10 @@ namespace basisu
+ 		inline vec &set(T v0, T v1, T v2)
+ 		{
+ 			m_v[0] = v0;
+-			if (N >= 2)
++			if constexpr (N >= 2)
+ 			{
+ 				m_v[1] = v1;
+-				if (N >= 3)
++				if constexpr (N >= 3)
+ 				{
+ 					m_v[2] = v2;
+ 					clear_elements(3, N);
+@@ -431,17 +431,17 @@ namespace basisu
+ 		inline vec &set(T v0, T v1, T v2, T v3)
+ 		{
+ 			m_v[0] = v0;
+-			if (N >= 2)
++			if constexpr (N >= 2)
+ 			{
+ 				m_v[1] = v1;
+-				if (N >= 3)
++				if constexpr (N >= 3)
+ 				{
+ 					m_v[2] = v2;
+ 
+-					if (N >= 4)
++					if constexpr (N >= 4)
+ 					{
+ 						m_v[3] = v3;
+-						clear_elements(5, N);
++						clear_elements(4, N);
+ 					}
+ 				}
+ 			}
+@@ -606,7 +606,7 @@ namespace basisu
+ 	inline VectorType compute_pca_from_covar(matrix<N, N, float> &cmatrix)
+ 	{
+ 		VectorType axis;
+-		if (N == 1)
++		if constexpr (N == 1)
+ 			axis.set(1.0f);
+ 		else
+ 		{
+@@ -1805,7 +1805,13 @@ namespace basisu
+ 
+ 			matrix<N, N, float> cmatrix;
+ 
+-			if ((N != 16) || (!g_cpu_supports_sse41))
++#if BASISU_SUPPORT_SSE
++			bool use_sse41 = false;
++			if constexpr (N == 16)
++				use_sse41 = g_cpu_supports_sse41;
++
++			if (!use_sse41)
++#endif
+ 			{
+ 				cmatrix.set_zero();
+ 
+@@ -1820,16 +1826,16 @@ namespace basisu
+ 							cmatrix[x][y] = cmatrix[x][y] + v[x] * w[y];
+ 				}
+ 			}
++#if BASISU_SUPPORT_SSE
+ 			else
+ 			{
+-#if BASISU_SUPPORT_SSE
+ 				// Specialize the case with 16x16 matrices, which are quite expensive without SIMD.
+ 				// This SSE function takes pointers to void types, so do some sanity checks.
+ 				assert(sizeof(TrainingVectorType) == sizeof(float) * 16);
+ 				assert(sizeof(training_vec_with_weight) == sizeof(std::pair<vec16F, uint64_t>));
+ 				update_covar_matrix_16x16_sse41(node.m_training_vecs.size_u32(), m_training_vecs.data(), &node.m_origin, node.m_training_vecs.data(), &cmatrix);
+-#endif
+ 			}
++#endif
+ 
+ 			const float renorm_scale = 1.0f / node.m_weight;
+ 
+diff --git a/thirdparty/basis_universal/encoder/basisu_etc.cpp b/thirdparty/basis_universal/encoder/basisu_etc.cpp
+index f68bfd6604546509967a0ac3e59b5e35194b2795..20003c11068ec02685bc31bfb7b061fcfacb5168 100644
+--- a/thirdparty/basis_universal/encoder/basisu_etc.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_etc.cpp
+@@ -1178,8 +1178,10 @@ namespace basisu
+ 			uint64_t total_error = 0;
+ 
+ 			const color_rgba* pSrc_pixels = m_pParams->m_pSrc_pixels;
+-						
++
++#if BASISU_SUPPORT_SSE
+ 			if (!g_cpu_supports_sse41)
++#endif
+ 			{
+ 				for (uint32_t c = 0; c < n; c++)
+ 				{
+@@ -1226,9 +1228,9 @@ namespace basisu
+ 						break;
+ 				}
+ 			}
++#if BASISU_SUPPORT_SSE
+ 			else
+ 			{
+-#if BASISU_SUPPORT_SSE
+ 				if (pSelectors_to_use)
+ 				{
+ 					if (m_pParams->m_perceptual)
+@@ -1246,8 +1248,8 @@ namespace basisu
+ 					else
+ 						find_selectors_linear_rgb_4_N_sse41((int64_t*)&total_error, &m_temp_selectors[0], block_colors, pSrc_pixels, n, trial_solution.m_error);
+ 				}
+-#endif
+ 			}
++#endif
+ 
+ 			if (total_error < trial_solution.m_error)
+ 			{
+@@ -1367,7 +1369,9 @@ namespace basisu
+ 				}
+ 				else
+ 				{
++#if BASISU_SUPPORT_SSE
+ 					if (!g_cpu_supports_sse41)
++#endif
+ 					{
+ 						uint32_t cur_selector = 0, c;
+ 						for (c = 0; c < n; c++)
+@@ -1389,9 +1393,9 @@ namespace basisu
+ 							++c;
+ 						}
+ 					}
++#if BASISU_SUPPORT_SSE
+ 					else
+ 					{
+-#if BASISU_SUPPORT_SSE
+ 						uint32_t cur_selector = 0, c;
+ 
+ 						for (c = 0; c < n; c++)
+@@ -1417,8 +1421,8 @@ namespace basisu
+ 						int64_t block_error;
+ 						perceptual_distance_rgb_4_N_sse41(&block_error, &m_temp_selectors[0], block_colors, pSrc_pixels, n, INT64_MAX);
+ 						total_error += block_error;
+-#endif
+ 					}
++#endif
+ 				}
+ 			}
+ 			else
+diff --git a/thirdparty/basis_universal/encoder/basisu_frontend.cpp b/thirdparty/basis_universal/encoder/basisu_frontend.cpp
+index 3eb5c7eb45cd74091b2908e4964c3f168bc0a947..30ba58dfbcb8bc27ed131535f2ba36178bf4a55a 100644
+--- a/thirdparty/basis_universal/encoder/basisu_frontend.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_frontend.cpp
+@@ -1835,7 +1835,9 @@ namespace basisu
+ #else
+ 							if (m_params.m_perceptual)
+ 							{
++#if BASISU_SUPPORT_SSE
+ 								if (!g_cpu_supports_sse41)
++#endif
+ 								{
+ 									for (uint32_t p = 0; p < num_subblock_pixels; p++)
+ 									{
+@@ -1854,16 +1856,18 @@ namespace basisu
+ 											break;
+ 									} // p
+ 								}
++#if BASISU_SUPPORT_SSE
+ 								else
+ 								{
+-#if BASISU_SUPPORT_SSE
+ 									find_lowest_error_perceptual_rgb_4_N_sse41((int64_t*)&total_err, subblock_colors, pSubblock_pixels, num_subblock_pixels, best_cluster_err);
+-#endif
+ 								}
++#endif
+ 							}
+ 							else
+ 							{
++#if BASISU_SUPPORT_SSE
+ 								if (!g_cpu_supports_sse41)
++#endif
+ 								{
+ 									for (uint32_t p = 0; p < num_subblock_pixels; p++)
+ 									{
+@@ -1882,12 +1886,12 @@ namespace basisu
+ 											break;
+ 									} // p
+ 								}
++#if BASISU_SUPPORT_SSE
+ 								else
+ 								{
+-#if BASISU_SUPPORT_SSE
+ 									find_lowest_error_linear_rgb_4_N_sse41((int64_t*)&total_err, subblock_colors, pSubblock_pixels, num_subblock_pixels, best_cluster_err);
+-#endif
+ 								}
++#endif
+ 							}
+ #endif
+ 
+diff --git a/thirdparty/basis_universal/encoder/basisu_math.h b/thirdparty/basis_universal/encoder/basisu_math.h
+index 3a8dd401a812a086173756377c3f4fc21f07cefc..ae45617939bd301e9e596474c583174e1f562a75 100644
+--- a/thirdparty/basis_universal/encoder/basisu_math.h
++++ b/thirdparty/basis_universal/encoder/basisu_math.h
+@@ -97,7 +97,7 @@ namespace bu_math
+ 
+ 		inline void clear()
+ 		{
+-			if (N > 4)
++			if constexpr (N > 4)
+ 				memset(m_s, 0, sizeof(m_s));
+ 			else
+ 			{
+@@ -143,7 +143,7 @@ namespace bu_math
+ 			T values[] = { static_cast<T>(args)... };
+ 
+ 			// Special case if setting with a scalar
+-			if (sizeof...(args) == 1)
++			if constexpr (sizeof...(args) == 1)
+ 			{
+ 				set_all(values[0]);
+ 			}
+@@ -156,7 +156,7 @@ namespace bu_math
+ 				}
+ 
+ 				// Zero-initialize the remaining elements (if any)
+-				if (sizeof...(args) < N)
++				if constexpr (sizeof...(args) < N)
+ 				{
+ 					std::fill(m_s + sizeof...(args), m_s + N, T{});
+ 				}
+@@ -263,11 +263,11 @@ namespace bu_math
+ 			static_assert(index < N);
+ 			static_assert((sizeof(T) == sizeof(uint16_t)) || (sizeof(T) == sizeof(uint32_t)) || (sizeof(T) == sizeof(uint64_t)), "Unsupported type");
+ 
+-			if (sizeof(T) == sizeof(uint16_t))
++			if constexpr (sizeof(T) == sizeof(uint16_t))
+ 				return *reinterpret_cast<const uint16_t*>(&m_s[index]);
+-			else if (sizeof(T) == sizeof(uint32_t))
++			else if constexpr (sizeof(T) == sizeof(uint32_t))
+ 				return *reinterpret_cast<const uint32_t*>(&m_s[index]);
+-			else if (sizeof(T) == sizeof(uint64_t))
++			else if constexpr (sizeof(T) == sizeof(uint64_t))
+ 				return *reinterpret_cast<const uint64_t*>(&m_s[index]);
+ 			else
+ 			{
+@@ -559,7 +559,7 @@ namespace bu_math
+ 		{
+ 			static_assert(N >= 2);
+ 
+-			if (N == 2)
++			if constexpr (N == 2)
+ 				return cross2(a, b);
+ 			else
+ 				return cross3(a, b);
+@@ -880,9 +880,9 @@ namespace bu_math
+ 			vec ret;
+ 
+ 			ret[0] = -m_s[0];
+-			if (N >= 2)
++			if constexpr (N >= 2)
+ 				ret[1] = -m_s[1];
+-			if (N >= 3)
++			if constexpr (N >= 3)
+ 				ret[2] = -m_s[2];
+ 
+ 			for (uint32_t i = 3; i < N; i++)
+@@ -1303,7 +1303,7 @@ namespace bu_math
+ 			T val10, T val11)
+ 		{
+ 			m_rows[0].set(val00, val01);
+-			if (R >= 2)
++			if constexpr (R >= 2)
+ 			{
+ 				m_rows[1].set(val10, val11);
+ 
+@@ -1317,11 +1317,11 @@ namespace bu_math
+ 			T val20, T val21)
+ 		{
+ 			m_rows[0].set(val00, val01);
+-			if (R >= 2)
++			if constexpr (R >= 2)
+ 			{
+ 				m_rows[1].set(val10, val11);
+ 
+-				if (R >= 3)
++				if constexpr (R >= 3)
+ 				{
+ 					m_rows[2].set(val20, val21);
+ 
+@@ -1336,10 +1336,10 @@ namespace bu_math
+ 			T val20, T val21, T val22)
+ 		{
+ 			m_rows[0].set(val00, val01, val02);
+-			if (R >= 2)
++			if constexpr (R >= 2)
+ 			{
+ 				m_rows[1].set(val10, val11, val12);
+-				if (R >= 3)
++				if constexpr (R >= 3)
+ 				{
+ 					m_rows[2].set(val20, val21, val22);
+ 
+@@ -1355,14 +1355,14 @@ namespace bu_math
+ 			T val30, T val31, T val32, T val33)
+ 		{
+ 			m_rows[0].set(val00, val01, val02, val03);
+-			if (R >= 2)
++			if constexpr (R >= 2)
+ 			{
+ 				m_rows[1].set(val10, val11, val12, val13);
+-				if (R >= 3)
++				if constexpr (R >= 3)
+ 				{
+ 					m_rows[2].set(val20, val21, val22, val23);
+ 
+-					if (R >= 4)
++					if constexpr (R >= 4)
+ 					{
+ 						m_rows[3].set(val30, val31, val32, val33);
+ 
+@@ -1378,10 +1378,10 @@ namespace bu_math
+ 			T val20, T val21, T val22, T val23)
+ 		{
+ 			m_rows[0].set(val00, val01, val02, val03);
+-			if (R >= 2)
++			if constexpr (R >= 2)
+ 			{
+ 				m_rows[1].set(val10, val11, val12, val13);
+-				if (R >= 3)
++				if constexpr (R >= 3)
+ 				{
+ 					m_rows[2].set(val20, val21, val22, val23);
+ 
+diff --git a/thirdparty/basis_universal/encoder/basisu_miniz.h b/thirdparty/basis_universal/encoder/basisu_miniz.h
+index 1e8d42bf57be864caaf0aa1f13f6b8a5601787e2..1076f8b5299c2b2bae0b568367c71aad0ee1f647 100644
+--- a/thirdparty/basis_universal/encoder/basisu_miniz.h
++++ b/thirdparty/basis_universal/encoder/basisu_miniz.h
+@@ -2484,11 +2484,6 @@ mz_uint tdefl_create_comp_flags_from_zip_params(int level, int window_bits, int
+ }
+ #endif //MINIZ_NO_ZLIB_APIS
+ 
+-#ifdef _MSC_VER
+-#pragma warning (push)
+-#pragma warning (disable:4204) // nonstandard extension used : non-constant aggregate initializer (also supported by GNU C and C99, so no big deal)
+-#endif
+-
+ // Simple PNG writer function by Alex Evans, 2011. Released into the public domain: https://gist.github.com/908299, more context at
+ // http://altdevblogaday.org/2011/04/06/a-smaller-jpg-encoder/.
+ // This is actually a modification of Alex's original code so PNG files generated by this function pass pngcheck.
+@@ -2527,10 +2522,6 @@ void *tdefl_write_image_to_png_file_in_memory(const void *pImage, int w, int h,
+   return tdefl_write_image_to_png_file_in_memory_ex(pImage, w, h, num_chans, pLen_out, 6, MZ_FALSE);
+ }
+ 
+-#ifdef _MSC_VER
+-#pragma warning (pop)
+-#endif
+-
+ } // namespace buminiz
+ 
+ #endif // MINIZ_HEADER_FILE_ONLY
+diff --git a/thirdparty/basis_universal/encoder/basisu_opencl.cpp b/thirdparty/basis_universal/encoder/basisu_opencl.cpp
+index 1a91d2b9fc459fab8be61a545f368646806b7bb0..b4861eb7c8ccfbf93e208e78645e52dcdbec8144 100644
+--- a/thirdparty/basis_universal/encoder/basisu_opencl.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_opencl.cpp
+@@ -998,7 +998,7 @@ exit:
+ 
+ 		bool status = false;
+ 
+-		if (sizeof(size_t) == sizeof(uint32_t))
++		if constexpr (sizeof(size_t) == sizeof(uint32_t))
+ 		{
+ 			if ( ((sizeof(cl_pixel_cluster) * total_clusters) > UINT32_MAX) ||
+ 				 ((sizeof(color_rgba) * total_pixels) > UINT32_MAX) ||
+diff --git a/thirdparty/basis_universal/encoder/pvpngreader.cpp b/thirdparty/basis_universal/encoder/pvpngreader.cpp
+index 35024aa3668c764b5c98a00774f677b1d267c2a1..412371b3c2a393d540ab31b60b6b4b6e700b7490 100644
+--- a/thirdparty/basis_universal/encoder/pvpngreader.cpp
++++ b/thirdparty/basis_universal/encoder/pvpngreader.cpp
+@@ -131,8 +131,11 @@ public:
+ 
+ 	virtual bool resize(uint64_t new_size)
+ 	{
+-		if ((sizeof(size_t) == sizeof(uint32_t)) && (new_size >= 0x7FFFFFFF))
+-			return false;
++		if constexpr (sizeof(size_t) == sizeof(uint32_t))
++		{
++			if (new_size >= 0x7FFFFFFF)
++				return false;
++		}
+ 
+ 		m_buf.resize((size_t)new_size);
+ 		m_ofs = m_buf.size();
+@@ -161,8 +164,11 @@ public:
+ 		uint64_t new_size = m_ofs + len;
+ 		if (new_size > m_buf.size())
+ 		{
+-			if ((sizeof(size_t) == sizeof(uint32_t)) && (new_size > 0x7FFFFFFFUL))
+-				return 0;
++			if constexpr (sizeof(size_t) == sizeof(uint32_t))
++			{
++				if (new_size > 0x7FFFFFFFUL)
++					return 0;
++			}
+ 			m_buf.resize((size_t)new_size);
+ 		}
+ 
+diff --git a/thirdparty/basis_universal/transcoder/basisu.h b/thirdparty/basis_universal/transcoder/basisu.h
+index a5640124cf125dc735a3264fa39121d1376e83f0..5a3b1174601efa8d28859f9d8867b3af6b608b0d 100644
+--- a/thirdparty/basis_universal/transcoder/basisu.h
++++ b/thirdparty/basis_universal/transcoder/basisu.h
+@@ -22,9 +22,6 @@
+ #ifdef _MSC_VER
+ 
+ 	#pragma warning (disable : 4201)
+-	#pragma warning (disable : 4127) // warning C4127: conditional expression is constant
+-	#pragma warning (disable : 4530) // C++ exception handler used, but unwind semantics are not enabled.
+-	
+ #endif // _MSC_VER
+ 
+ #include <stdlib.h>
+diff --git a/thirdparty/basis_universal/transcoder/basisu_containers.h b/thirdparty/basis_universal/transcoder/basisu_containers.h
+index 26e873f16f8de32add237d78b58094f646e7f769..6c990b3442ff2bfe43381103ef349cb8f0bf5fb5 100644
+--- a/thirdparty/basis_universal/transcoder/basisu_containers.h
++++ b/thirdparty/basis_universal/transcoder/basisu_containers.h
+@@ -286,7 +286,7 @@ namespace basisu
+ 	inline bool mul_overflow_check(size_t a, size_t b)
+ 	{
+ 		// Avoid the division on 32-bit platforms
+-		if (sizeof(size_t) == sizeof(uint32_t))
++		if constexpr (sizeof(size_t) == sizeof(uint32_t))
+ 			return !can_fit_into_size_t(static_cast<uint64_t>(a) * b);
+ 		else
+ 			return b && (a > (SIZE_MAX / b));
+@@ -599,7 +599,7 @@ namespace basisu
+ 
+ 			const_pointer pS = m_p + src_ofs;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				const uint64_t num_bytes = (uint64_t)src_size * sizeof(T);
+ 
+@@ -1010,7 +1010,7 @@ namespace basisu
+ 
+ 			T* pDst = m_p + ofs;
+ 
+-			if ((sizeof(T) == sizeof(uint8_t)) && (BASISU_IS_BITWISE_COPYABLE(T)))
++			if constexpr ((sizeof(T) == sizeof(uint8_t)) && (BASISU_IS_BITWISE_COPYABLE(T)))
+ 			{
+ 				memset(pDst, (int)((uint8_t)val), size);
+ 			}
+@@ -1094,7 +1094,7 @@ namespace basisu
+ 
+ 			const_pointer pS = m_p + src_ofs;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				const uint64_t num_bytes = (uint64_t)src_size * sizeof(T);
+ 
+@@ -1151,7 +1151,7 @@ namespace basisu
+ 			const_pointer pS = pSrc + src_ofs;
+ 			T* pD = m_p + dst_ofs;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				const uint64_t num_bytes = (uint64_t)src_size * sizeof(T);
+ 
+@@ -1501,7 +1501,7 @@ namespace basisu
+ 
+ 			m_size = other.m_size;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				if ((m_p) && (other.m_p))
+ 				{
+@@ -1617,7 +1617,7 @@ namespace basisu
+ 			{
+ 				if (new_size < m_size)
+ 				{
+-					if (BASISU_HAS_DESTRUCTOR(T))
++					if constexpr (BASISU_HAS_DESTRUCTOR(T))
+ 					{
+ 						scalar_type<T>::destruct_array(m_p + new_size, m_size - new_size);
+ 					}
+@@ -1632,7 +1632,7 @@ namespace basisu
+ 				}
+ 
+ 				// Don't bother constructing trivial types, because we're going to memcpy() over them anyway.
+-				if (!BASISU_IS_BITWISE_COPYABLE(T))
++				if constexpr (!BASISU_IS_BITWISE_COPYABLE(T))
+ 				{
+ 					scalar_type<T>::construct_array(m_p + m_size, new_size - m_size);
+ 				}
+@@ -1659,7 +1659,7 @@ namespace basisu
+ 		{
+ 			if (m_p)
+ 			{
+-				if (BASISU_HAS_DESTRUCTOR(T))
++				if constexpr (BASISU_HAS_DESTRUCTOR(T))
+ 				{
+ 					scalar_type<T>::destruct_array(m_p, m_size);
+ 				}
+@@ -1681,7 +1681,7 @@ namespace basisu
+ 				increase_capacity(other.m_size, false);
+ 			}
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				if ((m_p) && (other.m_p))
+ 					memcpy((void *)m_p, other.m_p, other.m_size * sizeof(T));
+@@ -1817,7 +1817,7 @@ namespace basisu
+ 		{
+ 			if (m_p)
+ 			{
+-				if (BASISU_HAS_DESTRUCTOR(T))
++				if constexpr (BASISU_HAS_DESTRUCTOR(T))
+ 				{
+ 					scalar_type<T>::destruct_array(m_p, m_size);
+ 				}
+@@ -1876,7 +1876,7 @@ namespace basisu
+ 			{
+ 				if (new_size < m_size)
+ 				{
+-					if (BASISU_HAS_DESTRUCTOR(T))
++					if constexpr (BASISU_HAS_DESTRUCTOR(T))
+ 					{
+ 						scalar_type<T>::destruct_array(m_p + new_size, m_size - new_size);
+ 					}
+@@ -2103,7 +2103,7 @@ namespace basisu
+ 
+ 			const size_t num_to_move = orig_size - index;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				// This overwrites the destination object bits, but bitwise copyable means we don't need to worry about destruction.
+ 				memmove((void *)(m_p + index + n), m_p + index, sizeof(T) * num_to_move);
+@@ -2125,7 +2125,7 @@ namespace basisu
+ 
+ 			T* pDst = m_p + index;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(T))
+ 			{
+ 				// This copies in the new bits, overwriting the existing objects, which is OK for copyable types that don't need destruction.
+ 				memcpy((void *)pDst, p, sizeof(T) * n);
+@@ -2245,10 +2245,10 @@ namespace basisu
+ 
+ 			const T* pSrc = m_p + start + n;
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE_OR_MOVABLE(T))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE_OR_MOVABLE(T))
+ 			{
+ 				// This test is overly cautious.
+-				if ((!BASISU_IS_BITWISE_COPYABLE(T)) || (BASISU_HAS_DESTRUCTOR(T)))
++				if constexpr ((!BASISU_IS_BITWISE_COPYABLE(T)) || (BASISU_HAS_DESTRUCTOR(T)))
+ 				{
+ 					// Type has been marked explictly as bitwise movable, which means we can move them around but they may need to be destructed.
+ 					// First destroy the erased objects.
+@@ -2347,7 +2347,7 @@ namespace basisu
+ 				return false;
+ 			else if (m_size)
+ 			{
+-				if (scalar_type<T>::cFlag)
++				if constexpr (scalar_type<T>::cFlag)
+ 					return memcmp(m_p, rhs.m_p, sizeof(T) * m_size) == 0;
+ 				else
+ 				{
+@@ -2499,16 +2499,9 @@ namespace basisu
+ 
+ 		inline void set_all(const T& o)
+ 		{
+-			if ((sizeof(T) == 1) && (scalar_type<T>::cFlag))
++			if constexpr ((sizeof(T) == 1) && (scalar_type<T>::cFlag))
+ 			{
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wclass-memaccess"
+-#endif
+ 				memset(m_p, *reinterpret_cast<const uint8_t*>(&o), m_size);
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic pop
+-#endif
+ 			}
+ 			else
+ 			{
+@@ -2763,7 +2756,7 @@ namespace basisu
+ 			if (m_values.empty())
+ 				return;
+ 
+-			if (BASISU_HAS_DESTRUCTOR(Key) || BASISU_HAS_DESTRUCTOR(Value))
++			if constexpr (BASISU_HAS_DESTRUCTOR(Key) || BASISU_HAS_DESTRUCTOR(Value))
+ 			{
+ 				node* p = &get_node(0);
+ 				node* p_end = p + m_values.size();
+@@ -2796,7 +2789,7 @@ namespace basisu
+ 			if (!m_num_valid)
+ 				return;
+ 
+-			if (BASISU_HAS_DESTRUCTOR(Key) || BASISU_HAS_DESTRUCTOR(Value))
++			if constexpr (BASISU_HAS_DESTRUCTOR(Key) || BASISU_HAS_DESTRUCTOR(Value))
+ 			{
+ 				node* p = &get_node(0);
+ 				node* p_end = p + m_values.size();
+@@ -2817,7 +2810,7 @@ namespace basisu
+ 					p++;
+ 				}
+ 			}
+-			else if (sizeof(node) <= 16)
++			else if constexpr (sizeof(node) <= 16)
+ 			{
+ 				memset((void *)&m_values[0], 0, m_values.size_in_bytes());
+ 			}
+@@ -3362,7 +3355,7 @@ namespace basisu
+ 			assert((safe_shift_left(static_cast<uint64_t>(1), (SIZE_T_BITS - m_hash_shift))) == m_values.size());
+ 
+ 			// Fibonacci hashing
+-			if (SIZE_T_BITS == 32)
++			if constexpr (SIZE_T_BITS == 32)
+ 			{
+ 				assert(m_hash_shift != 32);
+ 
+@@ -3607,7 +3600,7 @@ namespace basisu
+ 		static inline void move_value_type(value_type* pDst, Key&& k, Value&& v)
+ 		{
+ 			// Not checking for is MOVABLE because the caller could later destruct k and/or v (what state do we set them to?)
+-			if (BASISU_IS_BITWISE_COPYABLE(Key))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(Key))
+ 			{
+ 				memcpy((void *)&pDst->first, (const void *)&k, sizeof(Key));
+ 			}
+@@ -3617,7 +3610,7 @@ namespace basisu
+ 				// No destruction - user will do that (we don't own k).
+ 			}
+ 
+-			if (BASISU_IS_BITWISE_COPYABLE(Value))
++			if constexpr (BASISU_IS_BITWISE_COPYABLE(Value))
+ 			{
+ 				memcpy((void *)&pDst->second, (const void*)&v, sizeof(Value));
+ 			}
+diff --git a/thirdparty/basis_universal/transcoder/basisu_containers_impl.h b/thirdparty/basis_universal/transcoder/basisu_containers_impl.h
+index aafb751d473ee1b96d357486a926d1ecef3ca098..25cb2307bcf76693a1beed54f4cfdad7b73b9dbe 100644
+--- a/thirdparty/basis_universal/transcoder/basisu_containers_impl.h
++++ b/thirdparty/basis_universal/transcoder/basisu_containers_impl.h
+@@ -4,10 +4,6 @@
+ #include <ctype.h>
+ #include <exception>
+ 
+-#ifdef _MSC_VER
+-#pragma warning (disable:4127) // warning C4127: conditional expression is constant
+-#endif
+-
+ namespace basisu
+ {
+ 	// A container operation has internally panicked in an unrecoverable way.
+@@ -56,7 +52,7 @@ namespace basisu
+ 		}
+ 
+ 		// Check for sane library limits
+-		if (sizeof(void*) == sizeof(uint64_t))
++		if constexpr (sizeof(void*) == sizeof(uint64_t))
+ 		{
+ 			// 16 GB
+ 			assert(min_new_capacity < (0x400000000ULL / element_size));
+diff --git a/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp b/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp
+index 38f4b7f4dce28d07bb3c4b2577591f630cea770a..9deb42908eb26de0598e008e41ae4a87cece68cd 100644
+--- a/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp
++++ b/thirdparty/basis_universal/transcoder/basisu_transcoder.cpp
+@@ -9200,7 +9200,7 @@ namespace basist
+ 						for (uint32_t i = 0; i < 4; i++)
+ 						{
+ 							packed_colors[i] = static_cast<uint16_t>((mul_8(colors[i].r, 31) << 11) | (mul_8(colors[i].g, 63) << 5) | mul_8(colors[i].b, 31));
+-							if (BASISD_IS_BIG_ENDIAN)
++							if constexpr (BASISD_IS_BIG_ENDIAN)
+ 								packed_colors[i] = byteswap_uint16(packed_colors[i]);
+ 						}
+ 					}
+@@ -9209,7 +9209,7 @@ namespace basist
+ 						for (uint32_t i = 0; i < 4; i++)
+ 						{
+ 							packed_colors[i] = static_cast<uint16_t>((mul_8(colors[i].b, 31) << 11) | (mul_8(colors[i].g, 63) << 5) | mul_8(colors[i].r, 31));
+-							if (BASISD_IS_BIG_ENDIAN)
++							if constexpr (BASISD_IS_BIG_ENDIAN)
+ 								packed_colors[i] = byteswap_uint16(packed_colors[i]);
+ 						}
+ 					}
+@@ -9250,12 +9250,12 @@ namespace basist
+ 						for (uint32_t x = 0; x < max_x; x++)
+ 						{
+ 							uint16_t cur = reinterpret_cast<uint16_t*>(pDst_pixels)[x];
+-							if (BASISD_IS_BIG_ENDIAN)
++							if constexpr (BASISD_IS_BIG_ENDIAN)
+ 								cur = byteswap_uint16(cur);
+ 
+ 							cur = (cur & 0xF) | packed_colors[(s >> (x * 2)) & 3];
+ 							
+-							if (BASISD_IS_BIG_ENDIAN)
++							if constexpr (BASISD_IS_BIG_ENDIAN)
+ 								cur = byteswap_uint16(cur);
+ 
+ 							reinterpret_cast<uint16_t*>(pDst_pixels)[x] = cur;
+@@ -9281,7 +9281,7 @@ namespace basist
+ 					for (uint32_t i = 0; i < 4; i++)
+ 					{
+ 						packed_colors[i] = static_cast<uint16_t>((mul_8(colors[i].r, 15) << 12) | (mul_8(colors[i].g, 15) << 8) | (mul_8(colors[i].b, 15) << 4) | 0xF);
+-						if (BASISD_IS_BIG_ENDIAN)
++						if constexpr (BASISD_IS_BIG_ENDIAN)
+ 							packed_colors[i] = byteswap_uint16(packed_colors[i]);
+ 					}
+ 
+@@ -9312,7 +9312,7 @@ namespace basist
+ 					for (uint32_t i = 0; i < 4; i++)
+ 					{
+ 						packed_colors[i] = mul_8(colors[i].g, 15);
+-						if (BASISD_IS_BIG_ENDIAN)
++						if constexpr (BASISD_IS_BIG_ENDIAN)
+ 							packed_colors[i] = byteswap_uint16(packed_colors[i]);
+ 					}
+ 
+@@ -15335,7 +15335,7 @@ namespace basist
+ 			return 0;
+ 		assert(bit_offset < 112);
+ 
+-		if ((BASISD_IS_BIG_ENDIAN) || (!BASISD_USE_UNALIGNED_WORD_READS))
++		if constexpr ((BASISD_IS_BIG_ENDIAN) || (!BASISD_USE_UNALIGNED_WORD_READS))
+ 		{
+ 			const uint8_t* pBytes = &pBuf[bit_offset >> 3U];
+ 
+@@ -15668,7 +15668,7 @@ namespace basist
+ 			uint64_t bits;
+ 			
+ 			// Read the weight bits
+-			if ((BASISD_IS_BIG_ENDIAN) || (!BASISD_USE_UNALIGNED_WORD_READS))
++			if constexpr ((BASISD_IS_BIG_ENDIAN) || (!BASISD_USE_UNALIGNED_WORD_READS))
+ 				bits = read_bits64(blk.m_bytes, bit_ofs, basisu::minimum<int>(64, 128 - (int)bit_ofs));
+ 			else
+ 			{
+@@ -24169,8 +24169,8 @@ namespace basist
+ 			} // subset_index
+ 
+ 			// least squares with unquantized endpoints
+-			const bool use_ls = true;
+-			if (use_ls)
++			constexpr bool use_ls = true;
++			if constexpr (use_ls)
+ 			{
+ 				uint8_t trial_weights[16];
+ 				assign_weights3(trial_weights, best_pat_bits, subset_min_r, subset_min_g, subset_min_b, subset_max_r, subset_max_g, subset_max_b, pFloat_pixels);
+diff --git a/thirdparty/basis_universal/transcoder/basisu_transcoder_internal.h b/thirdparty/basis_universal/transcoder/basisu_transcoder_internal.h
+index 084d48c9751f3bf6bcf528e12373d1f6baae0727..e5131815431005206549178a48e73f63468bde1e 100644
+--- a/thirdparty/basis_universal/transcoder/basisu_transcoder_internal.h
++++ b/thirdparty/basis_universal/transcoder/basisu_transcoder_internal.h
+@@ -16,10 +16,6 @@
+ // limitations under the License.
+ #pragma once
+ 
+-#ifdef _MSC_VER
+-#pragma warning (disable: 4127) //  conditional expression is constant
+-#endif
+-
+ // v1.50: Added UASTC HDR 4x4 support
+ // v1.60: Added RDO ASTC HDR 6x6 and intermediate support
+ // v1.65: Added ASTC LDR 4x4-12x12 and XUASTC LDR 4x4-12x12 (not publically released)

@@ -1,0 +1,355 @@
+diff --git a/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh b/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
+index 4e5e165..30822c5 100644
+--- a/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
++++ b/thirdparty/harfbuzz/src/OT/Color/CBDT/CBDT.hh
+@@ -289,7 +289,8 @@ struct IndexSubtableFormat1Or3
+   {
+     TRACE_SERIALIZE (this);
+     Offset<OffsetType> embedded_offset;
+-    embedded_offset = offset;
++    if (unlikely (!c->check_assign (embedded_offset, offset, HB_SERIALIZE_ERROR_OFFSET_OVERFLOW)))
++      return_trace (false);
+     *size += sizeof (OffsetType);
+     auto *o = c->embed (embedded_offset);
+     return_trace ((bool) o);
+@@ -739,6 +740,13 @@ struct IndexSubtableArray
+       unsigned int offset, length, format;
+       if (unlikely (!record->get_image_data (old_gid, this, &offset, &length, &format))) continue;
+ 
++      /* CBLC glyph ids are 16-bit. */
++      if (unlikely (new_gid > 0xFFFFu))
++      {
++	c->serializer->err (HB_SERIALIZE_ERROR_INT_OVERFLOW);
++	return;
++      }
++
+       lookup->push (hb_pair_t<hb_codepoint_t, const IndexSubtableRecord*> (new_gid, record));
+ 
+       if (!start_glyph_is_set)
+diff --git a/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh b/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
+index e3c2b55..90de08e 100644
+--- a/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
++++ b/thirdparty/harfbuzz/src/OT/Color/COLR/COLR.hh
+@@ -2176,6 +2176,12 @@ struct ClipList
+     if (gids.is_empty () ||
+         gid_offset_map.get_population () != gids.get_population ())
+       return_trace (0);
++    /* ClipRecord glyph ids are 16-bit. */
++    if (unlikely (gids.get_max () > 0xFFFFu))
++    {
++      c->serializer->err (HB_SERIALIZE_ERROR_INT_OVERFLOW);
++      return_trace (0);
++    }
+ 
+     unsigned count  = 0;
+ 
+@@ -3059,6 +3065,12 @@ struct COLR
+ 				const BaseGlyphRecord* old_record = get_base_glyph_record (old_gid);
+ 				if (unlikely (!old_record))
+ 				  return hb_pair_t<bool, BaseGlyphRecord> (false, Null (BaseGlyphRecord));
++				/* BaseGlyphRecord glyph ids are 16-bit. */
++				if (unlikely (new_gid > 0xFFFFu))
++				{
++				  c->serializer->err (HB_SERIALIZE_ERROR_INT_OVERFLOW);
++				  return hb_pair_t<bool, BaseGlyphRecord> (false, Null (BaseGlyphRecord));
++				}
+ 				BaseGlyphRecord new_record = {};
+ 				new_record.glyphId = new_gid;
+ 				new_record.numLayers = old_record->numLayers;
+@@ -3100,6 +3112,12 @@ struct COLR
+ 				  hb_codepoint_t new_gid = 0;
+ 				  if (unlikely (!c->plan->new_gid_for_old_gid (out_layers[i].glyphId, &new_gid)))
+ 				    return hb_pair_t<bool, hb_vector_t<LayerRecord>> (false, out_layers);
++				  /* LayerRecord glyph ids are 16-bit. */
++				  if (unlikely (new_gid > 0xFFFFu))
++				  {
++				    c->serializer->err (HB_SERIALIZE_ERROR_INT_OVERFLOW);
++				    return hb_pair_t<bool, hb_vector_t<LayerRecord>> (false, out_layers);
++				  }
+ 				  out_layers[i].glyphId = new_gid;
+ 				  out_layers[i].colorIdx = c->plan->colr_palettes.get (layers[i].colorIdx);
+ 				}
+diff --git a/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh b/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh
+index 3495e3b..9cba8b0 100644
+--- a/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh
++++ b/thirdparty/harfbuzz/src/OT/Color/CPAL/CPAL.hh
+@@ -251,7 +251,9 @@ struct CPAL
+       hb_codepoint_t layer_index = first_color_to_layer_index[idx];
+ 
+       HBUINT16 new_idx;
+-      new_idx = layer_index * retained_color_indices.get_population ();
++      if (unlikely (!c->check_assign (new_idx, layer_index * retained_color_indices.get_population (),
++				      HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++	return_trace (false);
+       if (!c->copy<HBUINT16> (new_idx)) return_trace (false);
+     }
+ 
+@@ -347,8 +349,11 @@ struct CPAL
+       if (unlikely (!c->serializer->propagate_error (first_color_to_layer_index))) return_trace (false);
+     }
+ 
+-    out->numColorRecords = first_color_index_for_layer.length
+-                           * retained_color_indices.get_population ();
++    if (unlikely (!c->serializer->check_assign (out->numColorRecords,
++						first_color_index_for_layer.length
++						* retained_color_indices.get_population (),
++						HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     if (!out->serialize (c->serializer,
+                          colorRecordIndices,
+diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh
+index e8e529f..492b023 100644
+--- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh
++++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkBasePosFormat1.hh
+@@ -172,7 +172,9 @@ struct MarkBasePosFormat1_2
+     Markclass_closure_and_remap_indexes (this+markCoverage, this+markArray, glyphset, &klass_mapping);
+ 
+     if (!klass_mapping.get_population ()) return_trace (false);
+-    out->classCount = klass_mapping.get_population ();
++    if (unlikely (!c->serializer->check_assign (out->classCount, klass_mapping.get_population (),
++						HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     auto mark_iter =
+     + hb_zip (this+markCoverage, this+markArray)
+diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh
+index 7d731b7..aac7c2d 100644
+--- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh
++++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkLigPosFormat1.hh
+@@ -185,7 +185,9 @@ struct MarkLigPosFormat1_2
+     Markclass_closure_and_remap_indexes (this+markCoverage, this+markArray, glyphset, &klass_mapping);
+ 
+     if (!klass_mapping.get_population ()) return_trace (false);
+-    out->classCount = klass_mapping.get_population ();
++    if (unlikely (!c->serializer->check_assign (out->classCount, klass_mapping.get_population (),
++						HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     auto mark_iter =
+     + hb_zip (this+markCoverage, hb_range ((unsigned) (this+markArray).len))
+diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh
+index e98b2a0..78a1e7f 100644
+--- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh
++++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/MarkMarkPosFormat1.hh
+@@ -149,7 +149,9 @@ struct MarkMarkPosFormat1_2
+     Markclass_closure_and_remap_indexes (this+mark1Coverage, this+mark1Array, glyphset, &klass_mapping);
+ 
+     if (!klass_mapping.get_population ()) return_trace (false);
+-    out->classCount = klass_mapping.get_population ();
++    if (unlikely (!c->serializer->check_assign (out->classCount, klass_mapping.get_population (),
++						HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     auto mark1_iter =
+     + hb_zip (this+mark1Coverage, this+mark1Array)
+diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh
+index 2c367ce..01ec8e6 100644
+--- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh
++++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairPosFormat2.hh
+@@ -386,11 +386,15 @@ struct PairPosFormat2_4 : ValueBase
+ 
+     hb_map_t klass1_map;
+     out->classDef1.serialize_subset (c, classDef1, this, &klass1_map, true, true, &(this + coverage));
+-    out->class1Count = klass1_map.get_population ();
++    if (unlikely (!c->serializer->check_assign (out->class1Count, klass1_map.get_population (),
++						HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     hb_map_t klass2_map;
+     out->classDef2.serialize_subset (c, classDef2, this, &klass2_map, true, false);
+-    out->class2Count = klass2_map.get_population ();
++    if (unlikely (!c->serializer->check_assign (out->class2Count, klass2_map.get_population (),
++						HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     pair_pos_class_values_t class_values {this, values, valueFormat1, valueFormat2,
+                                          class1Count, class2Count};
+diff --git a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh
+index 028999a..51b0b40 100644
+--- a/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh
++++ b/thirdparty/harfbuzz/src/OT/Layout/GPOS/PairValueRecord.hh
+@@ -53,7 +53,9 @@ struct PairValueRecord
+     auto *out = s->start_embed (*this);
+     if (unlikely (!s->extend_min (out))) return_trace (false);
+ 
+-    out->secondGlyph = (*closure->glyph_map)[secondGlyph];
++    if (unlikely (!s->check_assign (out->secondGlyph, (*closure->glyph_map)[secondGlyph],
++				    HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+ 
+     closure->copy_values (s, values);
+ 
+diff --git a/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh b/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh
+index 69000d5..a1644ed 100644
+--- a/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh
++++ b/thirdparty/harfbuzz/src/OT/Layout/GSUB/Ligature.hh
+@@ -205,7 +205,8 @@ struct Ligature
+   {
+     TRACE_SERIALIZE (this);
+     if (unlikely (!c->extend_min (this))) return_trace (false);
+-    ligGlyph = ligature;
++    if (unlikely (!c->check_assign (ligGlyph, ligature, HB_SERIALIZE_ERROR_INT_OVERFLOW)))
++      return_trace (false);
+     if (unlikely (!component.serialize (c, components))) return_trace (false);
+     return_trace (true);
+   }
+diff --git a/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh b/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh
+index fbede8f..fcd23c6 100644
+--- a/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh
++++ b/thirdparty/harfbuzz/src/OT/Var/VARC/VARC-subset.hh
+@@ -6,6 +6,12 @@
+ 
+ namespace OT {
+ 
++/* Sizes here are unsigned and the callers test for UINT_MAX, so saturate at
++ * UINT_MAX; the size_t helpers in hb-algs.hh only saturate at SIZE_MAX. */
++static inline unsigned
++varc_unsigned_add_saturate (unsigned a, unsigned b)
++{ return b > UINT_MAX - a ? UINT_MAX : a + b; }
++
+ struct varc_subset_plan_t
+ {
+   varc_subset_plan_t (const VARC &source_,
+@@ -202,7 +208,7 @@ struct varc_subset_plan_t
+ 	data.shrink (TupleValues::compile_unsafe (indices.as_array (), data.arrayZ));
+ 	bytes = data.as_array ();
+       }
+-      axis_indices_data_size = hb_unsigned_add_saturate (axis_indices_data_size,
++      axis_indices_data_size = varc_unsigned_add_saturate (axis_indices_data_size,
+ 							 bytes.length);
+       selected_axis_indices.push (bytes);
+     }
+@@ -259,7 +265,7 @@ struct varc_subset_plan_t
+   {
+     unsigned size = HBUINT32VAR::get_size (value);
+     unsigned offset = record_data.length;
+-    unsigned new_length = hb_unsigned_add_saturate (offset, size);
++    unsigned new_length = varc_unsigned_add_saturate (offset, size);
+     if (unlikely (new_length == UINT_MAX ||
+ 		  !record_data.resize_dirty (new_length)))
+       return false;
+@@ -275,7 +281,7 @@ struct varc_subset_plan_t
+     if (unlikely (start > end || end > component_size)) return false;
+     unsigned offset = record_data.length;
+     unsigned size = end - start;
+-    unsigned new_length = hb_unsigned_add_saturate (offset, size);
++    unsigned new_length = varc_unsigned_add_saturate (offset, size);
+     if (unlikely (new_length == UINT_MAX ||
+ 		  !record_data.resize_dirty (new_length)))
+       return false;
+@@ -320,7 +326,7 @@ struct varc_subset_plan_t
+ 
+     if (unlikely (!append_varint (flags))) return false;
+     unsigned gid_offset = record_data.length;
+-    unsigned gid_end = hb_unsigned_add_saturate (gid_offset, gid_size);
++    unsigned gid_end = varc_unsigned_add_saturate (gid_offset, gid_size);
+     if (unlikely (gid_end == UINT_MAX ||
+ 		  !record_data.resize_dirty (gid_end)))
+       return false;
+diff --git a/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh b/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh
+index 39086d6..10a883d 100644
+--- a/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh
++++ b/thirdparty/harfbuzz/src/OT/glyf/CompositeGlyph.hh
+@@ -278,15 +278,19 @@ struct CompositeGlyphRecord
+ #endif
+       return StructAfter<const HBGlyphID16> (flags);
+   }
+-  void set_gid (hb_codepoint_t gid, bool extended)
++  /* Returns false, without writing, if gid does not fit a 16-bit glyph id. */
++  bool set_gid (hb_codepoint_t gid, bool extended)
+   {
+ #ifndef HB_NO_BEYOND_64K
+     if (extended && (flags & GID_IS_24BIT))
++    {
+       StructAfter<HBGlyphID24> (flags) = gid;
+-    else
++      return true;
++    }
+ #endif
+-      /* TODO assert? */
+-      StructAfter<HBGlyphID16> (flags) = gid;
++    if (unlikely (gid > 0xFFFFu)) return false;
++    StructAfter<HBGlyphID16> (flags) = gid;
++    return true;
+   }
+ 
+ #ifndef HB_NO_BEYOND_64K
+diff --git a/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh b/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh
+index 5b5573f..a58046e 100644
+--- a/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh
++++ b/thirdparty/harfbuzz/src/OT/glyf/SimpleGlyph.hh
+@@ -303,6 +303,10 @@ struct SimpleGlyph
+ 
+       int cur_x = hb_clamp_to<int16_t> (roundf (all_points.arrayZ[i].x));
+       int cur_y = hb_clamp_to<int16_t> (roundf (all_points.arrayZ[i].y));
++      /* Glyph coordinate deltas are stored as int16 at most. */
++      if (unlikely (cur_x - prev_x < INT16_MIN || cur_x - prev_x > INT16_MAX ||
++		    cur_y - prev_y < INT16_MIN || cur_y - prev_y > INT16_MAX))
++        return false;
+       encode_coord (cur_x - prev_x, flag, FLAG_X_SHORT, FLAG_X_SAME, x_coords);
+       encode_coord (cur_y - prev_y, flag, FLAG_Y_SHORT, FLAG_Y_SAME, y_coords);
+       encode_flag (flag, repeat, lastflag, flags);
+diff --git a/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh b/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh
+index 3ff0a7c..4ec9705 100644
+--- a/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh
++++ b/thirdparty/harfbuzz/src/OT/glyf/SubsetGlyph.hh
+@@ -56,7 +56,8 @@ struct SubsetGlyph
+        * source ID pointing at an unrelated glyph after renumbering. */
+       if (unlikely (!c->check_success (plan->new_gid_for_old_gid (_.get_gid (extended), &new_gid))))
+         return_trace (false);
+-      const_cast<CompositeGlyphRecord &> (_).set_gid (new_gid, extended);
++      if (unlikely (!const_cast<CompositeGlyphRecord &> (_).set_gid (new_gid, extended)))
++	return_trace (c->err (HB_SERIALIZE_ERROR_INT_OVERFLOW));
+     }
+ 
+ #ifndef HB_NO_BEYOND_64K
+diff --git a/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh b/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh
+index d675510..66b834c 100644
+--- a/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh
++++ b/thirdparty/harfbuzz/src/OT/glyf/glyf-helpers.hh
+@@ -66,6 +66,15 @@ _add_head_and_set_loca_version (hb_subset_plan_t *plan, bool use_short_loca)
+   head_prime->indexToLocFormat = use_short_loca ? 0 : 1;
+   if (plan->normalized_coords)
+   {
++    /* Glyph::compile_header_bytes () clamps these to the int16 range, but
++     * other tables (CFF2) also feed head_maxp_info; reject anything else. */
++    const head_maxp_info_t &info = plan->head_maxp_info;
++    if (unlikely (hb_min (hb_min (info.xMin, info.xMax), hb_min (info.yMin, info.yMax)) < INT16_MIN ||
++		  hb_max (hb_max (info.xMin, info.xMax), hb_max (info.yMin, info.yMax)) > INT16_MAX))
++    {
++      hb_blob_destroy (head_prime_blob);
++      return false;
++    }
+     head_prime->xMin = plan->head_maxp_info.xMin;
+     head_prime->xMax = plan->head_maxp_info.xMax;
+     head_prime->yMin = plan->head_maxp_info.yMin;
+diff --git a/thirdparty/harfbuzz/src/OT/name/name.hh b/thirdparty/harfbuzz/src/OT/name/name.hh
+index 2d49da6..6f34799 100644
+--- a/thirdparty/harfbuzz/src/OT/name/name.hh
++++ b/thirdparty/harfbuzz/src/OT/name/name.hh
+@@ -400,7 +400,9 @@ struct name
+ 
+     if (unlikely (c->ran_out_of_room ())) return_trace (false);
+ 
+-    this->stringOffset = c->length ();
++    /* More than 5460 records push the string pool past a 16-bit offset. */
++    if (unlikely (!c->check_assign (this->stringOffset, c->length (), HB_SERIALIZE_ERROR_OFFSET_OVERFLOW)))
++      return_trace (false);
+ 
+     return_trace (true);
+   }
+diff --git a/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh b/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh
+index 044ddf3..33e04df 100644
+--- a/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh
++++ b/thirdparty/harfbuzz/src/graph/gsubgpos-graph.hh
+@@ -246,6 +246,9 @@ struct Lookup : public OT::Lookup
+     unsigned new_subtable_count = 0;
+     for (const auto& p : subtable_ids)
+       new_subtable_count += p.second.length;
++    /* The lookup's subtable count is 16-bit. */
++    if (unlikely (new_subtable_count > 0xFFFFu - subTable.len))
++      return Err(LIMIT_EXCEEDED);
+ 
+     size_t new_size = v->table_size ()
+                       + new_subtable_count * OT::Offset16::static_size;

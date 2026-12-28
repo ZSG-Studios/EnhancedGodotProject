@@ -1,0 +1,2 @@
+# Pinned upstream license text: the addon packager checks its sha256, so keep the bytes exact.
+licenses/K4os.Compression.LZ4-LICENSE.txt -text

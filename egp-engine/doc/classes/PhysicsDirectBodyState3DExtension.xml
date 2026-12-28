@@ -1,0 +1,346 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PhysicsDirectBodyState3DExtension" inherits="PhysicsDirectBodyState3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Provides virtual methods that can be overridden to create custom [PhysicsDirectBodyState3D] implementations.
+	</brief_description>
+	<description>
+		This class extends [PhysicsDirectBodyState3D] by providing additional virtual methods that can be overridden. When these methods are overridden, they will be called instead of the internal methods of the physics server.
+		Intended for use with GDExtension to create custom implementations of [PhysicsDirectBodyState3D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_add_constant_central_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.add_constant_central_force]. Must add [param force] to the body's constant force, applied at the center of mass every physics update until cleared.
+			</description>
+		</method>
+		<method name="_add_constant_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<param index="1" name="position" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.add_constant_force]. Must add a constant [param force] applied every physics update at [param position], the offset from the body origin in global coordinates.
+			</description>
+		</method>
+		<method name="_add_constant_torque" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="torque" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.add_constant_torque]. Must add [param torque] to the body's constant torque, applied every physics update until cleared.
+			</description>
+		</method>
+		<method name="_apply_central_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.apply_central_force]. Must apply [param force] at the body's center of mass for the current physics update.
+			</description>
+		</method>
+		<method name="_apply_central_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="impulse" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.apply_central_impulse]. Must apply the time-independent [param impulse] at the body's center of mass.
+			</description>
+		</method>
+		<method name="_apply_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<param index="1" name="position" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.apply_force]. Must apply [param force] for the current physics update at [param position], the offset from the body origin in global coordinates.
+			</description>
+		</method>
+		<method name="_apply_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="impulse" type="Vector3" />
+			<param index="1" name="position" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.apply_impulse]. Must apply the time-independent [param impulse] at [param position], the offset from the body origin in global coordinates.
+			</description>
+		</method>
+		<method name="_apply_torque" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="torque" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.apply_torque]. Must apply [param torque] to the body for the current physics update.
+			</description>
+		</method>
+		<method name="_apply_torque_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="impulse" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.apply_torque_impulse]. Must apply the time-independent rotational [param impulse] to the body.
+			</description>
+		</method>
+		<method name="_get_angular_velocity" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.angular_velocity] and its respective getter. Must return the body's angular velocity in radians per second.
+			</description>
+		</method>
+		<method name="_get_center_of_mass" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.center_of_mass] and its respective getter. Must return the body's center of mass relative to the body's origin, in global orientation.
+			</description>
+		</method>
+		<method name="_get_center_of_mass_local" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.center_of_mass_local] and its respective getter. Must return the body's center of mass in the body's local coordinates.
+			</description>
+		</method>
+		<method name="_get_collision_layer" qualifiers="virtual required const">
+			<return type="int" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.collision_layer] and its respective getter. Must return the body's collision layer bitmask.
+			</description>
+		</method>
+		<method name="_get_collision_mask" qualifiers="virtual required const">
+			<return type="int" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.collision_mask] and its respective getter. Must return the body's collision mask bitmask.
+			</description>
+		</method>
+		<method name="_get_constant_force" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_constant_force]. Must return the total constant force applied to the body during each physics update.
+			</description>
+		</method>
+		<method name="_get_constant_torque" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_constant_torque]. Must return the total constant torque applied to the body during each physics update.
+			</description>
+		</method>
+		<method name="_get_contact_collider" qualifiers="virtual required const">
+			<return type="RID" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_collider]. Must return the [RID] of the collider in the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_collider_id" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_collider_id]. Must return the object instance ID of the collider in the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_collider_object" qualifiers="virtual required const">
+			<return type="Object" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_collider_object]. Must return the collider object in the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_collider_position" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_collider_position]. Must return the position, in global coordinates, of the contact point on the collider for the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_collider_shape" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_collider_shape]. Must return the index of the collider's shape in the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_collider_velocity_at_position" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_collider_velocity_at_position]. Must return the collider's linear velocity at its contact point for the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_count" qualifiers="virtual required const">
+			<return type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_count]. Must return the number of contacts the body has with other bodies.
+			</description>
+		</method>
+		<method name="_get_contact_impulse" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_impulse]. Must return the impulse created by the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_local_normal" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_local_normal]. Must return the normal at the body's contact point for the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_local_position" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_local_position]. Must return the position, in global coordinates, of the contact point on the body for the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_local_shape" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_local_shape]. Must return the index of the body's own shape in the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_contact_local_velocity_at_position" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="contact_idx" type="int" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_contact_local_velocity_at_position]. Must return the body's linear velocity at its contact point for the contact with index [param contact_idx].
+			</description>
+		</method>
+		<method name="_get_inverse_inertia" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.inverse_inertia] and its respective getter. Must return the inverse of the body's principal inertia values.
+			</description>
+		</method>
+		<method name="_get_inverse_inertia_tensor" qualifiers="virtual required const">
+			<return type="Basis" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.inverse_inertia_tensor] and its respective getter. Must return the inverse of the body's inertia tensor.
+			</description>
+		</method>
+		<method name="_get_inverse_mass" qualifiers="virtual required const">
+			<return type="float" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.inverse_mass] and its respective getter. Must return the inverse of the body's mass.
+			</description>
+		</method>
+		<method name="_get_linear_velocity" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.linear_velocity] and its respective getter. Must return the body's linear velocity.
+			</description>
+		</method>
+		<method name="_get_principal_inertia_axes" qualifiers="virtual required const">
+			<return type="Basis" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.principal_inertia_axes] and its respective getter. Must return the basis whose axes are the body's principal inertia axes.
+			</description>
+		</method>
+		<method name="_get_space_state" qualifiers="virtual required">
+			<return type="PhysicsDirectSpaceState3D" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_space_state]. Must return the [PhysicsDirectSpaceState3D] of the space the body is in, for use in queries.
+			</description>
+		</method>
+		<method name="_get_step" qualifiers="virtual required const">
+			<return type="float" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.step] and its respective getter. Must return the timestep, in seconds, used by the current simulation step.
+			</description>
+		</method>
+		<method name="_get_total_angular_damp" qualifiers="virtual required const">
+			<return type="float" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.total_angular_damp] and its respective getter. Must return the rate at which the body stops rotating, combining the body's own damping and that of any areas affecting it.
+			</description>
+		</method>
+		<method name="_get_total_gravity" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.total_gravity] and its respective getter. Must return the total gravity vector currently applied to the body.
+			</description>
+		</method>
+		<method name="_get_total_linear_damp" qualifiers="virtual required const">
+			<return type="float" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.total_linear_damp] and its respective getter. Must return the rate at which the body stops moving, combining the body's own damping and that of any areas affecting it.
+			</description>
+		</method>
+		<method name="_get_transform" qualifiers="virtual required const">
+			<return type="Transform3D" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.transform] and its respective getter. Must return the body's global transform.
+			</description>
+		</method>
+		<method name="_get_velocity_at_local_position" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="local_position" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.get_velocity_at_local_position]. Must return the body's velocity at [param local_position], the offset from the body origin in global coordinates.
+			</description>
+		</method>
+		<method name="_integrate_forces" qualifiers="virtual required">
+			<return type="void" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.integrate_forces]. Must update the body's linear and angular velocity by applying gravity and damping for the equivalent of one physics tick.
+			</description>
+		</method>
+		<method name="_is_sleeping" qualifiers="virtual required const">
+			<return type="bool" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.sleeping] and its respective getter. Must return [code]true[/code] if the body is asleep.
+			</description>
+		</method>
+		<method name="_set_angular_velocity" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="velocity" type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.angular_velocity] and its respective setter. Must set the body's angular velocity to [param velocity], in radians per second.
+			</description>
+		</method>
+		<method name="_set_collision_layer" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="layer" type="int" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.collision_layer] and its respective setter. Must set the body's collision layer bitmask to [param layer].
+			</description>
+		</method>
+		<method name="_set_collision_mask" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="mask" type="int" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.collision_mask] and its respective setter. Must set the body's collision mask bitmask to [param mask].
+			</description>
+		</method>
+		<method name="_set_constant_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.set_constant_force]. Must replace the body's total constant force with [param force].
+			</description>
+		</method>
+		<method name="_set_constant_torque" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="torque" type="Vector3" />
+			<description>
+				Overridable version of [method PhysicsDirectBodyState3D.set_constant_torque]. Must replace the body's total constant torque with [param torque].
+			</description>
+		</method>
+		<method name="_set_linear_velocity" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="velocity" type="Vector3" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.linear_velocity] and its respective setter. Must set the body's linear velocity to [param velocity].
+			</description>
+		</method>
+		<method name="_set_sleep_state" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.sleeping] and its respective setter. Must put the body to sleep if [param enabled] is [code]true[/code], or wake it up otherwise.
+			</description>
+		</method>
+		<method name="_set_transform" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="transform" type="Transform3D" />
+			<description>
+				Implement to override the behavior of [member PhysicsDirectBodyState3D.transform] and its respective setter. Must set the body's global transform to [param transform].
+			</description>
+		</method>
+	</methods>
+</class>

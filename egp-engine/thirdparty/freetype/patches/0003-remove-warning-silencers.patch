@@ -1,0 +1,244 @@
+diff --git a/thirdparty/freetype/include/freetype/config/ftheader.h b/thirdparty/freetype/include/freetype/config/ftheader.h
+index 24a9161..bdd065d 100644
+--- a/thirdparty/freetype/include/freetype/config/ftheader.h
++++ b/thirdparty/freetype/include/freetype/config/ftheader.h
+@@ -816,20 +816,6 @@
+ #define FT_CACHE_INTERNAL_IMAGE_H    FT_CACHE_H
+ #define FT_CACHE_INTERNAL_SBITS_H    FT_CACHE_H
+ 
+-/* TODO(david): Move this section below to a different header */
+-#ifdef FT2_BUILD_LIBRARY
+-#if defined( _MSC_VER )      /* Visual C++ (and Intel C++) */
+-
+-  /* We disable the warning `conditional expression is constant' here */
+-  /* in order to compile cleanly with the maximum level of warnings.  */
+-  /* In particular, the warning complains about stuff like `while(0)' */
+-  /* which is very useful in macro definitions.  There is no benefit  */
+-  /* in having it enabled.                                            */
+-#pragma warning( disable : 4127 )
+-
+-#endif /* _MSC_VER */
+-#endif /* FT2_BUILD_LIBRARY */
+-
+ #endif /* FTHEADER_H_ */
+ 
+ 
+diff --git a/thirdparty/freetype/src/autofit/ft-hb.c b/thirdparty/freetype/src/autofit/ft-hb.c
+index 7c42afa..cef0e53 100644
+--- a/thirdparty/freetype/src/autofit/ft-hb.c
++++ b/thirdparty/freetype/src/autofit/ft-hb.c
+@@ -51,17 +51,6 @@
+ 
+ #  include <dlfcn.h>
+ 
+-  /* The GCC pragma suppresses the warning "ISO C forbids     */
+-  /* assignment between function pointer and 'void *'", which */
+-  /* inevitably gets emitted with `-Wpedantic`; see the man   */
+-  /* page of function `dlsym` for more information.           */
+-#  if defined( __GNUC__ )
+-#    pragma GCC diagnostic push
+-#    ifndef __cplusplus
+-#      pragma GCC diagnostic ignored "-Wpedantic"
+-#    endif
+-#  endif
+-
+ #endif /* !_WIN32 */
+ 
+ 
+@@ -85,8 +74,17 @@
+     Dl_info  symbol_info;
+     FT_Bool  reassessed = FALSE;
+ #  endif
+-#  define DLSYM( lib, name ) \
+-            (ft_ ## name ## _func_t)dlsym( lib, #name )
++  /* ISO C has no conversion from `void*' to a function pointer; POSIX */
++  /* guarantees that the two have the same representation, so the      */
++  /* address is read through a union.                                  */
++#  define DLSYM( lib, name )                     \
++            ( (union { void*                  p; \
++                       ft_ ## name ## _func_t f; \
++                     }){ dlsym( lib, #name ) } ).f
++#  define DLSYM_ADDRESS( name, value )         \
++            ( (union { void*                  p; \
++                       ft_ ## name ## _func_t f; \
++                     }){ .f = (value) } ).p
+ #endif
+ 
+ 
+@@ -112,7 +110,9 @@
+     version_atleast = DLSYM( lib, hb_version_atleast );
+ 
+     if ( version_atleast                              &&
+-         ( !dladdr( (void*)version_atleast, &info ) ||
++         ( !dladdr( DLSYM_ADDRESS( hb_version_atleast,
++                                 version_atleast ),
++                  &info )                             ||
+            !info.dli_fname                          ) )
+       goto Fail;
+ #  else
+@@ -150,7 +150,8 @@
+             do                                                        \
+             {                                                         \
+               if ( lib == RTLD_DEFAULT                             && \
+-                   ( !dladdr( (void*)funcs->name, &symbol_info ) ||   \
++                   ( !dladdr( DLSYM_ADDRESS( name, funcs->name ),  \
++                             &symbol_info )                 ||   \
+                      !symbol_info.dli_fname                      ) )  \
+                 goto Fail;                                            \
+                                                                       \
+@@ -194,6 +195,7 @@
+ #endif
+ 
+ #undef DLSYM
++#undef DLSYM_ADDRESS
+ 
+     af_module->hb_funcs = funcs;
+     return;
+@@ -224,12 +226,6 @@
+     return globals->module->hb_funcs != NULL;
+   }
+ 
+-#ifndef _WIN32
+-#  if defined( __GNUC__ )
+-#    pragma GCC diagnostic pop
+-#  endif
+-#endif
+-
+ #else /* !FT_CONFIG_OPTION_USE_HARFBUZZ_DYNAMIC */
+ 
+   FT_LOCAL_DEF( FT_Bool )
+diff --git a/thirdparty/freetype/src/base/ftobjs.c b/thirdparty/freetype/src/base/ftobjs.c
+index e10ead7..461273d 100644
+--- a/thirdparty/freetype/src/base/ftobjs.c
++++ b/thirdparty/freetype/src/base/ftobjs.c
+@@ -57,15 +57,6 @@
+ 
+ #include <freetype/ftbitmap.h>
+ 
+-#if defined( _MSC_VER )      /* Visual C++ (and Intel C++)   */
+-  /* We disable the warning `conversion from XXX to YYY,     */
+-  /* possible loss of data' in order to compile cleanly with */
+-  /* the maximum level of warnings: `md5.c' is non-FreeType  */
+-  /* code, and it gets used during development builds only.  */
+-#pragma warning( push )
+-#pragma warning( disable : 4244 )
+-#endif /* _MSC_VER */
+-
+   /* It's easiest to include `md5.c' directly.  However, since OpenSSL */
+   /* also provides the same functions, there might be conflicts if     */
+   /* both FreeType and OpenSSL are built as static libraries.  For     */
+@@ -80,10 +71,6 @@
+ 
+ #include "md5.c"
+ 
+-#if defined( _MSC_VER )
+-#pragma warning( pop )
+-#endif
+-
+   /* This array must stay in sync with the @FT_Pixel_Mode enumeration */
+   /* (in file `ftimage.h`).                                           */
+ 
+diff --git a/thirdparty/freetype/src/gzip/ftgzip.c b/thirdparty/freetype/src/gzip/ftgzip.c
+index 4a5ec87..293972b 100644
+--- a/thirdparty/freetype/src/gzip/ftgzip.c
++++ b/thirdparty/freetype/src/gzip/ftgzip.c
+@@ -78,24 +78,6 @@
+ #define Z_SOLO       1
+ #define Z_FREETYPE   1
+ 
+-#if defined( _MSC_VER )      /* Visual C++ (and Intel C++)   */
+-  /* We disable the warning `conversion from XXX to YYY,     */
+-  /* possible loss of data' in order to compile cleanly with */
+-  /* the maximum level of warnings: zlib is non-FreeType     */
+-  /* code.                                                   */
+-#pragma warning( push )
+-#pragma warning( disable : 4244 )
+-#endif /* _MSC_VER */
+-
+-#if defined( __GNUC__ )
+-#pragma GCC diagnostic push
+-#ifndef __cplusplus
+-#pragma GCC diagnostic ignored "-Wstrict-prototypes"
+-#endif
+-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+-#pragma GCC diagnostic ignored "-Wredundant-decls"
+-#endif
+-
+ #include "zutil.c"
+ #include "inffast.c"
+ #include "inflate.c"
+@@ -103,14 +85,6 @@
+ #include "adler32.c"
+ #include "crc32.c"
+ 
+-#if defined( __GNUC__ )
+-#pragma GCC diagnostic pop
+-#endif
+-
+-#if defined( _MSC_VER )
+-#pragma warning( pop )
+-#endif
+-
+ #endif /* !FT_CONFIG_OPTION_SYSTEM_ZLIB */
+ 
+ 
+diff --git a/thirdparty/freetype/src/sdf/ftsdf.c b/thirdparty/freetype/src/sdf/ftsdf.c
+index d9d43fc..441e71b 100644
+--- a/thirdparty/freetype/src/sdf/ftsdf.c
++++ b/thirdparty/freetype/src/sdf/ftsdf.c
+@@ -3071,10 +3071,11 @@
+     rows   = bitmap->rows;
+     buffer = (FT_Short*)bitmap->buffer;
+ 
+-    if ( USE_SQUARED_DISTANCES )
+-      sp_sq = FT_INT_16D16( spread * spread );
+-    else
+-      sp_sq = FT_INT_16D16( spread );
++#if USE_SQUARED_DISTANCES
++    sp_sq = FT_INT_16D16( spread * spread );
++#else
++    sp_sq = FT_INT_16D16( spread );
++#endif
+ 
+     if ( width == 0 || rows == 0 )
+     {
+@@ -3139,8 +3140,9 @@
+           min_dist.distance = sp_sq;
+ 
+         /* square_root the values and fit in a 6.10 fixed-point */
+-        if ( USE_SQUARED_DISTANCES )
+-          min_dist.distance = square_root( min_dist.distance );
++#if USE_SQUARED_DISTANCES
++        min_dist.distance = square_root( min_dist.distance );
++#endif
+ 
+         if ( internal_params.orientation == FT_ORIENTATION_FILL_LEFT )
+           min_dist.sign = -min_dist.sign;
+@@ -3265,10 +3267,11 @@
+     rows     = (FT_Int)bitmap->rows;
+     buffer   = (FT_SDFFormat*)bitmap->buffer;
+ 
+-    if ( USE_SQUARED_DISTANCES )
+-      sp_sq = FT_INT_16D16( (FT_Int)( spread * spread ) );
+-    else
+-      sp_sq = fixed_spread;
++#if USE_SQUARED_DISTANCES
++    sp_sq = FT_INT_16D16( (FT_Int)( spread * spread ) );
++#else
++    sp_sq = fixed_spread;
++#endif
+ 
+     if ( width == 0 || rows == 0 )
+     {
+@@ -3339,8 +3342,9 @@
+               continue;
+ 
+             /* take the square root of the distance if required */
+-            if ( USE_SQUARED_DISTANCES )
+-              dist.distance = square_root( dist.distance );
++#if USE_SQUARED_DISTANCES
++            dist.distance = square_root( dist.distance );
++#endif
+ 
+             if ( internal_params.flip_y )
+               index = (FT_UInt)( y * width + x );

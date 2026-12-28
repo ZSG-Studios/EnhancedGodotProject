@@ -206,7 +206,7 @@ def nuspec_commit(package):
 
 def gitlink(root, repository, path):
     """The commit a parent repository records for its submodule at path (HEAD's gitlink)."""
-    proc = subprocess.run(["git", "-C", str(root / repository), "ls-tree", "HEAD", "--", path],
+    proc = subprocess.run(["git", "-C", str(root), "ls-tree", "HEAD", "--", f"{repository}/{path}"],
                           capture_output=True, text=True)
     parts = proc.stdout.split()
     return parts[2] if proc.returncode == 0 and len(parts) >= 3 and parts[0] == "160000" else None

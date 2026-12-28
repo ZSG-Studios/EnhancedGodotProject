@@ -1,0 +1,190 @@
+diff --git a/thirdparty/etcpak/ProcessDxtc.cpp b/thirdparty/etcpak/ProcessDxtc.cpp
+index ad456ae39..503db5551 100644
+--- a/thirdparty/etcpak/ProcessDxtc.cpp
++++ b/thirdparty/etcpak/ProcessDxtc.cpp
+@@ -821,7 +821,7 @@ void CompressBc1( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t wi
+     {
+         blocks /= 2;
+         uint32_t buf[8*4];
+-        int i = 0;
++        size_t i = 0;
+         char* dst8 = (char*)dst;
+ 
+         do
+@@ -846,7 +846,7 @@ void CompressBc1( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t wi
+ #endif
+     {
+         uint32_t buf[4*4];
+-        int i = 0;
++        size_t i = 0;
+ 
+         auto ptr = dst;
+         do
+@@ -877,7 +877,7 @@ void CompressBc1( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t wi
+ void CompressBc1Dither( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+     uint32_t buf[4*4];
+-    int i = 0;
++    size_t i = 0;
+ 
+     auto ptr = dst;
+     do
+@@ -908,7 +908,7 @@ void CompressBc1Dither( const uint32_t* src, uint64_t* dst, uint32_t blocks, siz
+ 
+ void CompressBc3( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int i = 0;
++    size_t i = 0;
+     auto ptr = dst;
+     do
+     {
+@@ -969,7 +969,7 @@ void CompressBc3( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t wi
+ 
+ void CompressBc4( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int i = 0;
++    size_t i = 0;
+     auto ptr = dst;
+     do
+     {
+@@ -1023,7 +1023,7 @@ void CompressBc4( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t wi
+ 
+ void CompressBc5( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int i = 0;
++    size_t i = 0;
+     auto ptr = dst;
+     do
+     {
+diff --git a/thirdparty/etcpak/ProcessRGB.cpp b/thirdparty/etcpak/ProcessRGB.cpp
+index 1391bb954..d21869f98 100644
+--- a/thirdparty/etcpak/ProcessRGB.cpp
++++ b/thirdparty/etcpak/ProcessRGB.cpp
+@@ -2357,10 +2357,10 @@ uint32_t compressBlockTH( uint8_t *src, Luma& l, uint32_t& compressed1, uint32_t
+             sum_rgb[G] += src[idx + 1];
+             sum_rgb[R] += src[idx + 2];
+         }
+-        const uint8_t temp = 15 - minSumRangeIdx;
+-        mid_rgb[0][B] = sum_rgb[B] / temp;
+-        mid_rgb[0][G] = sum_rgb[G] / temp;
+-        mid_rgb[0][R] = sum_rgb[R] / temp;
++        const uint8_t restCount = 15 - minSumRangeIdx;
++        mid_rgb[0][B] = sum_rgb[B] / restCount;
++        mid_rgb[0][G] = sum_rgb[G] / restCount;
++        mid_rgb[0][R] = sum_rgb[R] / restCount;
+     }
+     else
+     {
+@@ -2377,10 +2377,10 @@ uint32_t compressBlockTH( uint8_t *src, Luma& l, uint32_t& compressed1, uint32_t
+                 sum_rgb[G] += src[idx + 1];
+                 sum_rgb[R] += src[idx + 2];
+             }
+-            const uint8_t temp = 15 - minSumRangeIdx;
+-            mid_rgb[1][B] = sum_rgb[B] / temp;
+-            mid_rgb[1][G] = sum_rgb[G] / temp;
+-            mid_rgb[1][R] = sum_rgb[R] / temp;
++            const uint8_t restCount = 15 - minSumRangeIdx;
++            mid_rgb[1][B] = sum_rgb[B] / restCount;
++            mid_rgb[1][G] = sum_rgb[G] / restCount;
++            mid_rgb[1][R] = sum_rgb[R] / restCount;
+         }
+         else
+         {
+@@ -2431,7 +2431,7 @@ uint32_t compressBlockTH( uint8_t *src, Luma& l, uint32_t& compressed1, uint32_t
+     }
+ 
+     uint32_t bestErr = MaxError;
+-    uint32_t bestPixIndices;
++    uint32_t bestPixIndices = 0;
+     uint8_t bestDist = 10;
+     uint8_t colorsRGB444[2][3];
+     compressColor( mid_rgb, colorsRGB444, tMode );
+@@ -2482,7 +2482,7 @@ uint32_t compressBlockTH( uint8_t *src, Luma& l, uint32_t& compressed1, uint32_t
+ 
+     bestPixIndices = indexConversion( bestPixIndices );
+     compressed2 = 0;
+-    compressed2 = ( compressed2 & ~( ( 0x2 << 31 ) - 1 ) ) | ( bestPixIndices & ( ( 2 << 31 ) - 1 ) );
++    compressed2 = ( compressed2 & ~( ( 0x2ull << 31 ) - 1 ) ) | ( bestPixIndices & ( ( 2ull << 31 ) - 1 ) );
+ 
+     return bestErr;
+ }
+@@ -2725,7 +2725,7 @@ static inline void stuff59bits( unsigned int thumbT59W1, unsigned int thumbT59W2
+ 
+     // The following bit abcd bit sequences should be padded with ones: 0111, 1010, 1011, 1101, 1110, 1111
+     // The following logical expression checks for the presence of any of those:
+-    bit = ( a & c ) | ( !a & b & c & d ) | ( a & b & !c & d );
++    bit = ( a & c ) | ( ( !a ) & b & c & d ) | ( a & b & ( !c ) & d );
+     bits = 0xf * bit;
+     thumbTW1 = ( thumbTW1 & ~( 0x7 << 29 ) ) | ( bits & 0x7 ) << 29;
+     thumbTW1 = ( thumbTW1 & ~( 0x1 << 26 ) ) | ( !bit & 0x1 ) << 26;
+@@ -2806,7 +2806,7 @@ static inline void stuff58bits( unsigned int thumbH58W1, unsigned int thumbH58W2
+     d = ( thumbHW1 >> 16 ) & 0x1;
+     // The following bit abcd bit sequences should be padded with ones: 0111, 1010, 1011, 1101, 1110, 1111
+     // The following logical expression checks for the presence of any of those:
+-    bit = ( a & c ) | ( !a & b & c & d ) | ( a & b & !c & d );
++    bit = ( a & c ) | ( ( !a ) & b & c & d ) | ( a & b & ( !c ) & d );
+     bits = 0xf * bit;
+     thumbHW1 = ( thumbHW1 & ~( 0x7 << 21 ) ) | ( ( bits & 0x7 ) << 21 );
+     thumbHW1 = ( thumbHW1 & ~( 0x1 << 18 ) ) | ( ( !bit & 0x1 ) << 18 );
+@@ -3192,6 +3192,7 @@ static etcpak_force_inline int GetMulSel( int sel )
+         return 4;
+     case 14:
+     case 15:
++    default:
+         return 5;
+     }
+ }
+@@ -3860,7 +3861,7 @@ static etcpak_force_inline uint64_t ProcessAlpha_ETC2( const uint8_t* src )
+ 
+ void CompressEtc1Rgb( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int w = 0;
++    size_t w = 0;
+     uint32_t buf[4*4];
+     do
+     {
+@@ -3904,7 +3905,7 @@ void CompressEtc1Rgb( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_
+ 
+ void CompressEtc1RgbDither( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int w = 0;
++    size_t w = 0;
+     uint32_t buf[4*4];
+     do
+     {
+@@ -3954,7 +3955,7 @@ void CompressEtc1RgbDither( const uint32_t* src, uint64_t* dst, uint32_t blocks,
+ 
+ void CompressEtc2Rgb( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width, bool useHeuristics )
+ {
+-    int w = 0;
++    size_t w = 0;
+     uint32_t buf[4*4];
+     do
+     {
+@@ -3998,7 +3999,7 @@ void CompressEtc2Rgb( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_
+ 
+ void CompressEtc2Rgba( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width, bool useHeuristics )
+ {
+-    int w = 0;
++    size_t w = 0;
+     uint32_t rgba[4*4];
+     uint8_t alpha[4*4];
+     do
+@@ -4071,7 +4072,7 @@ void CompressEtc2Rgba( const uint32_t* src, uint64_t* dst, uint32_t blocks, size
+ 
+ void CompressEacR( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int w = 0;
++    size_t w = 0;
+     uint8_t r[4*4];
+     do
+     {
+@@ -4132,7 +4133,7 @@ void CompressEacR( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t w
+ 
+ void CompressEacRg( const uint32_t* src, uint64_t* dst, uint32_t blocks, size_t width )
+ {
+-    int w = 0;
++    size_t w = 0;
+     uint8_t rg[4*4*2];
+     do
+     {

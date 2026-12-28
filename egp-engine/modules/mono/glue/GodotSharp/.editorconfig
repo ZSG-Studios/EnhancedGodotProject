@@ -1,0 +1,7 @@
+# Severity overrides for the glue. EGP's C# naming style, Godot's, is set once for the whole module in
+# modules/mono/.editorconfig.
+
+[**/Generated/**.cs]
+# CA1062: Validate parameter is non-null before using it
+# Useful for generated code, as it disables nullable
+dotnet_diagnostic.CA1062.severity = error

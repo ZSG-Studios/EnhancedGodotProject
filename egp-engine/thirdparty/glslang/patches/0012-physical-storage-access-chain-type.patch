@@ -1,0 +1,12 @@
+diff --git a/thirdparty/glslang/SPIRV/SpvPostProcess.cpp b/thirdparty/glslang/SPIRV/SpvPostProcess.cpp
+--- a/thirdparty/glslang/SPIRV/SpvPostProcess.cpp
++++ b/thirdparty/glslang/SPIRV/SpvPostProcess.cpp
+@@ -369,7 +369,7 @@
+                 if (is_store) {
+                     // For a store, we are storing through a pointer, so what this ends up looking like when storing a BDA pointer is we have a "OpTypePointer PhysicalStorageBuffer" pointing at the actual "OpTypePointer PhysicalStorageBuffer" value storing
+                     // https://godbolt.org/z/58ff4P3sG
+-                    inst_type = module.getInstruction(accessChain->getTypeId());
++                    inst_type = module.getInstruction(accessChainInst->getTypeId());
+                     if (inst_type->getOpCode() == Op::OpTypePointer &&
+                         inst_type->getImmediateOperand(0) == StorageClass::PhysicalStorageBuffer) {
+                         inst_type = module.getInstruction(inst_type->getIdOperand(1));

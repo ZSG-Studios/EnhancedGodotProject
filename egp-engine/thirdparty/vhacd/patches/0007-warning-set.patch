@@ -1,0 +1,664 @@
+diff --git a/thirdparty/vhacd/inc/FloatMath.h b/thirdparty/vhacd/inc/FloatMath.h
+index 37b07cb69..1525a0f73 100644
+--- a/thirdparty/vhacd/inc/FloatMath.h
++++ b/thirdparty/vhacd/inc/FloatMath.h
+@@ -410,6 +410,8 @@ public:
+   virtual uint32_t          getVcount(void) const = 0;
+   virtual bool            isDouble(void) const = 0;
+   virtual bool            saveAsObj(const char *fname,uint32_t tcount,uint32_t *indices) = 0;
++protected:
++  ~fm_VertexIndex(void) {} // released through fm_releaseVertexIndex, never deleted through this interface
+ };
+ 
+ fm_VertexIndex * fm_createVertexIndex(double granularity,bool snapToGrid); // create an indexed vertex system for doubles
+@@ -433,6 +435,8 @@ public:
+ 											 uint32_t &tcount,
+ 											 bool consolidate,
+ 											 float epsilon) = 0;
++protected:
++  ~fm_Triangulate(void) {} // released through fm_releaseTriangulate, never deleted through this interface
+ };
+ 
+ fm_Triangulate * fm_createTriangulate(void);
+@@ -494,6 +498,8 @@ class fm_Tesselate
+ {
+ public:
+   virtual const uint32_t * tesselate(fm_VertexIndex *vindex,uint32_t tcount,const uint32_t *indices,float longEdge,uint32_t maxDepth,uint32_t &outcount) = 0;
++protected:
++  ~fm_Tesselate(void) {} // released through fm_releaseTesselate, never deleted through this interface
+ };
+ 
+ fm_Tesselate * fm_createTesselate(void);
+diff --git a/thirdparty/vhacd/inc/vhacdManifoldMesh.h b/thirdparty/vhacd/inc/vhacdManifoldMesh.h
+index 3f9d03947..9645f1abc 100644
+--- a/thirdparty/vhacd/inc/vhacdManifoldMesh.h
++++ b/thirdparty/vhacd/inc/vhacdManifoldMesh.h
+@@ -33,6 +33,7 @@ public:
+     void Initialize();
+     TMMVertex(void);
+     ~TMMVertex(void);
++    TMMVertex& operator=(const TMMVertex& rhs) = default; // used by CircularListElement(const T&)
+ 
+ private:
+     Vec3<double> m_pos;
+@@ -54,6 +55,7 @@ public:
+     void Initialize();
+     TMMEdge(void);
+     ~TMMEdge(void);
++    TMMEdge& operator=(const TMMEdge& rhs) = default; // used by CircularListElement(const T&)
+ 
+ private:
+     size_t m_id;
+@@ -73,6 +75,7 @@ public:
+     void Initialize();
+     TMMTriangle(void);
+     ~TMMTriangle(void);
++    TMMTriangle& operator=(const TMMTriangle& rhs) = default; // used by CircularListElement(const T&)
+ 
+ private:
+     size_t m_id;
+diff --git a/thirdparty/vhacd/inc/vhacdMesh.h b/thirdparty/vhacd/inc/vhacdMesh.h
+index 80b09e5a1..27d147caf 100644
+--- a/thirdparty/vhacd/inc/vhacdMesh.h
++++ b/thirdparty/vhacd/inc/vhacdMesh.h
+@@ -70,18 +70,18 @@ public:
+     Vec3<double>& GetPoint(size_t index) { return m_points[index]; };
+     size_t GetNPoints() const { return m_points.Size(); };
+     double* GetPoints() { return (double*)m_points.Data(); } // ugly
+-    const double* const GetPoints() const { return (double*)m_points.Data(); } // ugly
+-    const Vec3<double>* const GetPointsBuffer() const { return m_points.Data(); } //
+-    Vec3<double>* const GetPointsBuffer() { return m_points.Data(); } //
++    const double* GetPoints() const { return (double*)m_points.Data(); } // ugly
++    const Vec3<double>* GetPointsBuffer() const { return m_points.Data(); } //
++    Vec3<double>* GetPointsBuffer() { return m_points.Data(); } //
+     void AddTriangle(const Vec3<int32_t>& tri) { m_triangles.PushBack(tri); };
+     void SetTriangle(size_t index, const Vec3<int32_t>& tri) { m_triangles[index] = tri; };
+     const Vec3<int32_t>& GetTriangle(size_t index) const { return m_triangles[index]; };
+     Vec3<int32_t>& GetTriangle(size_t index) { return m_triangles[index]; };
+     size_t GetNTriangles() const { return m_triangles.Size(); };
+     int32_t* GetTriangles() { return (int32_t*)m_triangles.Data(); } // ugly
+-    const int32_t* const GetTriangles() const { return (int32_t*)m_triangles.Data(); } // ugly
+-    const Vec3<int32_t>* const GetTrianglesBuffer() const { return m_triangles.Data(); }
+-    Vec3<int32_t>* const GetTrianglesBuffer() { return m_triangles.Data(); }
++    const int32_t* GetTriangles() const { return (int32_t*)m_triangles.Data(); } // ugly
++    const Vec3<int32_t>* GetTrianglesBuffer() const { return m_triangles.Data(); }
++    Vec3<int32_t>* GetTrianglesBuffer() { return m_triangles.Data(); }
+     const Vec3<double>& GetCenter() const { return m_center; }
+     const Vec3<double>& GetMinBB() const { return m_minBB; }
+     const Vec3<double>& GetMaxBB() const { return m_maxBB; }
+diff --git a/thirdparty/vhacd/inc/vhacdMutex.h b/thirdparty/vhacd/inc/vhacdMutex.h
+index 22acc2135..5de798881 100644
+--- a/thirdparty/vhacd/inc/vhacdMutex.h
++++ b/thirdparty/vhacd/inc/vhacdMutex.h
+@@ -75,16 +75,26 @@
+ #define PTHREAD_MUTEX_RECURSIVE_NP PTHREAD_MUTEX_RECURSIVE
+ #endif
+ 
++#include <assert.h>
++
+ #define VHACD_DEBUG
+ 
+ //#define VHACD_NDEBUG
+ #ifdef VHACD_NDEBUG
+ #define VHACD_VERIFY(x) (x)
+ #else
+-#define VHACD_VERIFY(x) assert((x))
++#define VHACD_VERIFY(x) VHACD::VerifyResult((x))
+ #endif
+ 
+ namespace VHACD {
++// Checks a call that must run in every build: assert((x)) alone drops the call when NDEBUG is defined.
++inline void VerifyResult(bool ok)
++{
++    if (!ok) {
++        assert(ok);
++    }
++}
++
+ class Mutex {
+ public:
+     Mutex(void)
+diff --git a/thirdparty/vhacd/inc/vhacdSArray.h b/thirdparty/vhacd/inc/vhacdSArray.h
+index b62b45310..5a77878b4 100644
+--- a/thirdparty/vhacd/inc/vhacdSArray.h
++++ b/thirdparty/vhacd/inc/vhacdSArray.h
+@@ -18,6 +18,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <algorithm>
+ 
+ #define SARRAY_DEFAULT_MIN_SIZE 16
+ 
+@@ -40,11 +41,11 @@ public:
+     {
+         return m_size;
+     }
+-    T* const Data()
++    T* Data()
+     {
+         return (m_maxSize == N) ? m_data0 : m_data;
+     }
+-    const T* const Data() const
++    const T* Data() const
+     {
+         return (m_maxSize == N) ? m_data0 : m_data;
+     }
+@@ -63,7 +64,7 @@ public:
+     {
+         if (size > m_maxSize) {
+             T* temp = new T[size];
+-            memcpy(temp, Data(), m_size * sizeof(T));
++            std::copy(Data(), Data() + m_size, temp);
+             delete[] m_data;
+             m_data = temp;
+             m_maxSize = size;
+@@ -80,7 +81,7 @@ public:
+         if (m_size == m_maxSize) {
+             size_t maxSize = (m_maxSize << 1);
+             T* temp = new T[maxSize];
+-            memcpy(temp, Data(), m_maxSize * sizeof(T));
++            std::copy(Data(), Data() + m_maxSize, temp);
+             delete[] m_data;
+             m_data = temp;
+             m_maxSize = maxSize;
+@@ -124,7 +125,7 @@ public:
+             m_data = new T[m_maxSize];
+         }
+         m_size = rhs.m_size;
+-        memcpy(Data(), rhs.Data(), m_size * sizeof(T));
++        std::copy(rhs.Data(), rhs.Data() + m_size, Data());
+     }
+     void Initialize()
+     {
+diff --git a/thirdparty/vhacd/inc/vhacdVector.h b/thirdparty/vhacd/inc/vhacdVector.h
+index c9e4edc0e..00073137d 100644
+--- a/thirdparty/vhacd/inc/vhacdVector.h
++++ b/thirdparty/vhacd/inc/vhacdVector.h
+@@ -160,9 +160,9 @@ private:
+ };
+ 
+ template <typename T>
+-const bool Colinear(const Vec3<T>& a, const Vec3<T>& b, const Vec3<T>& c);
++bool Colinear(const Vec3<T>& a, const Vec3<T>& b, const Vec3<T>& c);
+ template <typename T>
+-const T ComputeVolume4(const Vec3<T>& a, const Vec3<T>& b, const Vec3<T>& c, const Vec3<T>& d);
++T ComputeVolume4(const Vec3<T>& a, const Vec3<T>& b, const Vec3<T>& c, const Vec3<T>& d);
+ }
+ #include "vhacdVector.inl" // template implementation
+ #endif
+diff --git a/thirdparty/vhacd/inc/vhacdVector.inl b/thirdparty/vhacd/inc/vhacdVector.inl
+index 638a2fb33..892987af8 100644
+--- a/thirdparty/vhacd/inc/vhacdVector.inl
++++ b/thirdparty/vhacd/inc/vhacdVector.inl
+@@ -162,7 +162,7 @@ namespace VHACD
+     inline Vec3<T>::Vec3() {}
+     
+     template<typename T>
+-    inline const bool Colinear(const Vec3<T> & a, const Vec3<T> & b, const Vec3<T> & c)
++    inline bool Colinear(const Vec3<T> & a, const Vec3<T> & b, const Vec3<T> & c)
+     {
+         return  ((c.Z() - a.Z()) * (b.Y() - a.Y()) - (b.Z() - a.Z()) * (c.Y() - a.Y()) == 0.0 /*EPS*/) &&
+                 ((b.Z() - a.Z()) * (c.X() - a.X()) - (b.X() - a.X()) * (c.Z() - a.Z()) == 0.0 /*EPS*/) &&
+@@ -170,7 +170,7 @@ namespace VHACD
+     }
+     
+     template<typename T>
+-    inline const T ComputeVolume4(const Vec3<T> & a, const Vec3<T> & b, const Vec3<T> & c, const Vec3<T> & d)
++    inline T ComputeVolume4(const Vec3<T> & a, const Vec3<T> & b, const Vec3<T> & c, const Vec3<T> & d)
+     {
+         return (a-d) * ((b-d) ^ (c-d));
+     }
+@@ -343,7 +343,7 @@ namespace VHACD
+      defined by A, B, C.
+    */
+     template<typename T>
+-    inline const bool InsideTriangle(const Vec2<T> & a, const Vec2<T> & b, const Vec2<T> & c, const Vec2<T> & p)
++    inline bool InsideTriangle(const Vec2<T> & a, const Vec2<T> & b, const Vec2<T> & c, const Vec2<T> & p)
+     {
+         T ax, ay, bx, by, cx, cy, apx, apy, bpx, bpy, cpx, cpy;
+         T cCROSSap, bCROSScp, aCROSSbp;
+diff --git a/thirdparty/vhacd/inc/vhacdVolume.h b/thirdparty/vhacd/inc/vhacdVolume.h
+index c445f2012..f909a10ec 100644
+--- a/thirdparty/vhacd/inc/vhacdVolume.h
++++ b/thirdparty/vhacd/inc/vhacdVolume.h
+@@ -43,12 +43,12 @@ class PrimitiveSet {
+ public:
+     virtual ~PrimitiveSet(){};
+     virtual PrimitiveSet* Create() const = 0;
+-    virtual const size_t GetNPrimitives() const = 0;
+-    virtual const size_t GetNPrimitivesOnSurf() const = 0;
+-    virtual const size_t GetNPrimitivesInsideSurf() const = 0;
+-    virtual const double GetEigenValue(AXIS axis) const = 0;
+-    virtual const double ComputeMaxVolumeError() const = 0;
+-    virtual const double ComputeVolume() const = 0;
++    virtual size_t GetNPrimitives() const = 0;
++    virtual size_t GetNPrimitivesOnSurf() const = 0;
++    virtual size_t GetNPrimitivesInsideSurf() const = 0;
++    virtual double GetEigenValue(AXIS axis) const = 0;
++    virtual double ComputeMaxVolumeError() const = 0;
++    virtual double ComputeVolume() const = 0;
+     virtual void Clip(const Plane& plane, PrimitiveSet* const positivePart,
+         PrimitiveSet* const negativePart) const = 0;
+     virtual void Intersect(const Plane& plane, SArray<Vec3<double> >* const positivePts,
+@@ -80,12 +80,12 @@ public:
+     //! Constructor.
+     VoxelSet();
+ 
+-    const size_t GetNPrimitives() const { return m_voxels.Size(); }
+-    const size_t GetNPrimitivesOnSurf() const { return m_numVoxelsOnSurface; }
+-    const size_t GetNPrimitivesInsideSurf() const { return m_numVoxelsInsideSurface; }
+-    const double GetEigenValue(AXIS axis) const { return m_D[axis][axis]; }
+-    const double ComputeVolume() const { return m_unitVolume * m_voxels.Size(); }
+-    const double ComputeMaxVolumeError() const { return m_unitVolume * m_numVoxelsOnSurface; }
++    size_t GetNPrimitives() const { return m_voxels.Size(); }
++    size_t GetNPrimitivesOnSurf() const { return m_numVoxelsOnSurface; }
++    size_t GetNPrimitivesInsideSurf() const { return m_numVoxelsInsideSurface; }
++    double GetEigenValue(AXIS axis) const { return m_D[axis][axis]; }
++    double ComputeVolume() const { return m_unitVolume * m_voxels.Size(); }
++    double ComputeMaxVolumeError() const { return m_unitVolume * m_numVoxelsOnSurface; }
+     const Vec3<short>& GetMinBBVoxels() const { return m_minBBVoxels; }
+     const Vec3<short>& GetMaxBBVoxels() const { return m_maxBBVoxels; }
+     const Vec3<double>& GetMinBB() const { return m_minBB; }
+@@ -127,8 +127,8 @@ public:
+     }
+     void AlignToPrincipalAxes(){};
+     void RevertAlignToPrincipalAxes(){};
+-    Voxel* const GetVoxels() { return m_voxels.Data(); }
+-    const Voxel* const GetVoxels() const { return m_voxels.Data(); }
++    Voxel* GetVoxels() { return m_voxels.Data(); }
++    const Voxel* GetVoxels() const { return m_voxels.Data(); }
+ 
+ private:
+     size_t m_numVoxelsOnSurface;
+@@ -163,16 +163,16 @@ public:
+     //! Constructor.
+     TetrahedronSet();
+ 
+-    const size_t GetNPrimitives() const { return m_tetrahedra.Size(); }
+-    const size_t GetNPrimitivesOnSurf() const { return m_numTetrahedraOnSurface; }
+-    const size_t GetNPrimitivesInsideSurf() const { return m_numTetrahedraInsideSurface; }
++    size_t GetNPrimitives() const { return m_tetrahedra.Size(); }
++    size_t GetNPrimitivesOnSurf() const { return m_numTetrahedraOnSurface; }
++    size_t GetNPrimitivesInsideSurf() const { return m_numTetrahedraInsideSurface; }
+     const Vec3<double>& GetMinBB() const { return m_minBB; }
+     const Vec3<double>& GetMaxBB() const { return m_maxBB; }
+     const Vec3<double>& GetBarycenter() const { return m_barycenter; }
+-    const double GetEigenValue(AXIS axis) const { return m_D[axis][axis]; }
+-    const double GetSacle() const { return m_scale; }
+-    const double ComputeVolume() const;
+-    const double ComputeMaxVolumeError() const;
++    double GetEigenValue(AXIS axis) const { return m_D[axis][axis]; }
++    double GetSacle() const { return m_scale; }
++    double ComputeVolume() const;
++    double ComputeMaxVolumeError() const;
+     void ComputeConvexHull(Mesh& meshCH, const size_t sampling = 1) const;
+     void ComputePrincipalAxes();
+     void AlignToPrincipalAxes();
+@@ -235,8 +235,8 @@ public:
+         assert(k < m_dim[0] || k >= 0);
+         return m_data[i + j * m_dim[0] + k * m_dim[0] * m_dim[1]];
+     }
+-    const size_t GetNPrimitivesOnSurf() const { return m_numVoxelsOnSurface; }
+-    const size_t GetNPrimitivesInsideSurf() const { return m_numVoxelsInsideSurface; }
++    size_t GetNPrimitivesOnSurf() const { return m_numVoxelsOnSurface; }
++    size_t GetNPrimitivesInsideSurf() const { return m_numVoxelsInsideSurface; }
+     void Convert(Mesh& mesh, const VOXEL_VALUE value) const;
+     void Convert(VoxelSet& vset) const;
+     void Convert(TetrahedronSet& tset) const;
+@@ -344,9 +344,8 @@ void Volume::Voxelize(const T* const points, const uint32_t stridePoints, const
+     m_numVoxelsOutsideSurface = 0;
+ 
+     Vec3<double> p[3];
+-    size_t i, j, k;
+-    size_t i0, j0, k0;
+-    size_t i1, j1, k1;
++    size_t i0 = 0, j0 = 0, k0 = 0;
++    size_t i1 = 0, j1 = 0, k1 = 0;
+     Vec3<double> boxcenter;
+     Vec3<double> pt;
+     const Vec3<double> boxhalfsize(0.5, 0.5, 0.5);
+@@ -359,9 +358,9 @@ void Volume::Voxelize(const T* const points, const uint32_t stridePoints, const
+             p[c][0] = (pt[0] - m_minBB[0]) * invScale;
+             p[c][1] = (pt[1] - m_minBB[1]) * invScale;
+             p[c][2] = (pt[2] - m_minBB[2]) * invScale;
+-            i = static_cast<size_t>(p[c][0] + 0.5);
+-            j = static_cast<size_t>(p[c][1] + 0.5);
+-            k = static_cast<size_t>(p[c][2] + 0.5);
++            const size_t i = static_cast<size_t>(p[c][0] + 0.5);
++            const size_t j = static_cast<size_t>(p[c][1] + 0.5);
++            const size_t k = static_cast<size_t>(p[c][2] + 0.5);
+             assert(i < m_dim[0] && i >= 0 && j < m_dim[1] && j >= 0 && k < m_dim[2] && k >= 0);
+ 
+             if (c == 0) {
+diff --git a/thirdparty/vhacd/src/FloatMath.inl b/thirdparty/vhacd/src/FloatMath.inl
+index a30deba45..c1969727d 100644
+--- a/thirdparty/vhacd/src/FloatMath.inl
++++ b/thirdparty/vhacd/src/FloatMath.inl
+@@ -2275,6 +2275,8 @@ class KdTreeInterface
+ public:
+   virtual const double * getPositionDouble(uint32_t index) const = 0;
+   virtual const float  * getPositionFloat(uint32_t index) const = 0;
++protected:
++  ~KdTreeInterface(void) {} // only KdTree implements it, and it is never deleted through this interface
+ };
+ 
+ class KdTreeNode
+@@ -3685,8 +3687,6 @@ bool fm_computeSplitPlane(uint32_t vcount,
+ 
+ }
+ 
+-#pragma warning(disable:4100)
+-
+ void fm_nearestPointInTriangle(const REAL * /*nearestPoint*/,const REAL * /*p1*/,const REAL * /*p2*/,const REAL * /*p3*/,REAL * /*nearest*/)
+ {
+ 
+@@ -4000,7 +4000,7 @@ public:
+ 		else
+ 			edge = 2;
+ 
+-			float splits[3];
++		float splits[3];
+ 
+ 		switch ( edge )
+ 		{
+@@ -4071,7 +4071,7 @@ public:
+ 		else
+ 			edge = 2;
+ 
+-			double splits[3];
++		double splits[3];
+ 
+ 		switch ( edge )
+ 		{
+@@ -4255,8 +4255,6 @@ bool fm_intersectLineSegmentAABB(const float bmin[3],const float bmax[3],const f
+ 
+ #define OBB_TO_AABB
+ 
+-#pragma warning(disable:4100)
+-
+ void    fm_OBBtoAABB(const float /*obmin*/[3],const float /*obmax*/[3],const float /*matrix*/[16],float /*abmin*/[3],float /*abmax*/[3])
+ {
+   assert(0); // not yet implemented.
+@@ -4777,7 +4775,7 @@ void CTriangulator::triangulate(TU32Vector &indices)
+ ///     Processes the triangulation
+ void CTriangulator::_process(TU32Vector &indices)
+ {
+-	const int32_t n = (const int32_t)mPoints.size();
++	const int32_t n = (int32_t)mPoints.size();
+ 	if (n < 3)
+ 		return;
+ 	int32_t *V = (int32_t *)malloc(sizeof(int32_t)*n);
+@@ -4798,7 +4796,7 @@ void CTriangulator::_process(TU32Vector &indices)
+ 
+ 	int32_t nv = n;
+ 	int32_t count = 2 * nv;
+-	for (int32_t m = 0, v = nv - 1; nv > 2;)
++	for (int32_t v = nv - 1; nv > 2;)
+ 	{
+ 		if (0 >= (count--))
+ 			return;
+@@ -4831,7 +4829,6 @@ void CTriangulator::_process(TU32Vector &indices)
+ 				indices.push_back(b);
+ 				indices.push_back(a);
+ 			}
+-			m++;
+ 			for (s = v, t = v + 1; t < nv; s++, t++)
+ 				V[s] = V[t];
+ 			nv--;
+diff --git a/thirdparty/vhacd/src/VHACD.cpp b/thirdparty/vhacd/src/VHACD.cpp
+index 4c2f928a8..01a0d916c 100644
+--- a/thirdparty/vhacd/src/VHACD.cpp
++++ b/thirdparty/vhacd/src/VHACD.cpp
+@@ -1232,8 +1232,8 @@ void VHACD::ComputeACD(const Parameters& params)
+     parts.Resize(0);
+ 
+     if (GetCancel()) {
+-        const size_t nConvexHulls = m_convexHulls.Size();
+-        for (size_t p = 0; p < nConvexHulls; ++p) {
++        const size_t nGeneratedHulls = m_convexHulls.Size();
++        for (size_t p = 0; p < nGeneratedHulls; ++p) {
+             delete m_convexHulls[p];
+         }
+         m_convexHulls.Clear();
+diff --git a/thirdparty/vhacd/src/btAlignedAllocator.cpp b/thirdparty/vhacd/src/btAlignedAllocator.cpp
+index 4d7f4b1b2..dc24399fc 100644
+--- a/thirdparty/vhacd/src/btAlignedAllocator.cpp
++++ b/thirdparty/vhacd/src/btAlignedAllocator.cpp
+@@ -66,7 +66,6 @@ static inline void* btAlignedAllocDefault(size_t size, int32_t alignment)
+ {
+     void* ret;
+     char* real;
+-    unsigned long offset;
+ 
+     real = (char*)sAllocFunc(size + sizeof(void*) + (alignment - 1));
+     if (real) {
+diff --git a/thirdparty/vhacd/src/btConvexHullComputer.cpp b/thirdparty/vhacd/src/btConvexHullComputer.cpp
+index 4f224c836..e29cd9dbb 100644
+--- a/thirdparty/vhacd/src/btConvexHullComputer.cpp
++++ b/thirdparty/vhacd/src/btConvexHullComputer.cpp
+@@ -61,10 +61,10 @@ public:
+         int64_t y;
+         int64_t z;
+ 
+-        Point64(int64_t x, int64_t y, int64_t z)
+-            : x(x)
+-            , y(y)
+-            , z(z)
++        Point64(int64_t p_x, int64_t p_y, int64_t p_z)
++            : x(p_x)
++            , y(p_y)
++            , z(p_z)
+         {
+         }
+ 
+@@ -90,10 +90,10 @@ public:
+         {
+         }
+ 
+-        Point32(int32_t x, int32_t y, int32_t z)
+-            : x(x)
+-            , y(y)
+-            , z(z)
++        Point32(int32_t p_x, int32_t p_y, int32_t p_z)
++            : x(p_x)
++            , y(p_y)
++            , z(p_z)
+             , index(-1)
+         {
+         }
+@@ -153,14 +153,14 @@ public:
+         {
+         }
+ 
+-        Int128(uint64_t low, uint64_t high)
+-            : low(low)
+-            , high(high)
++        Int128(uint64_t p_low, uint64_t p_high)
++            : low(p_low)
++            , high(p_high)
+         {
+         }
+ 
+-        Int128(uint64_t low)
+-            : low(low)
++        Int128(uint64_t p_low)
++            : low(p_low)
+             , high(0)
+         {
+         }
+@@ -351,22 +351,22 @@ public:
+             isInt64 = true;
+         }
+ 
+-        Rational128(const Int128& numerator, const Int128& denominator)
++        Rational128(const Int128& p_numerator, const Int128& p_denominator)
+         {
+-            sign = numerator.getSign();
++            sign = p_numerator.getSign();
+             if (sign >= 0) {
+-                this->numerator = numerator;
++                this->numerator = p_numerator;
+             }
+             else {
+-                this->numerator = -numerator;
++                this->numerator = -p_numerator;
+             }
+-            int32_t dsign = denominator.getSign();
++            int32_t dsign = p_denominator.getSign();
+             if (dsign >= 0) {
+-                this->denominator = denominator;
++                this->denominator = p_denominator;
+             }
+             else {
+                 sign = -sign;
+-                this->denominator = -denominator;
++                this->denominator = -p_denominator;
+             }
+             isInt64 = false;
+         }
+@@ -392,11 +392,11 @@ public:
+         {
+         }
+ 
+-        PointR128(Int128 x, Int128 y, Int128 z, Int128 denominator)
+-            : x(x)
+-            , y(y)
+-            , z(z)
+-            , denominator(denominator)
++        PointR128(Int128 p_x, Int128 p_y, Int128 p_z, Int128 p_denominator)
++            : x(p_x)
++            , y(p_y)
++            , z(p_z)
++            , denominator(p_denominator)
+         {
+         }
+ 
+@@ -663,8 +663,8 @@ private:
+     public:
+         PoolArray<T>* next;
+ 
+-        PoolArray(int32_t size)
+-            : size(size)
++        PoolArray(int32_t p_size)
++            : size(p_size)
+             , next(NULL)
+         {
+             array = (T*)btAlignedAlloc(sizeof(T) * size, 16);
+@@ -718,9 +718,9 @@ private:
+             freeObjects = NULL;
+         }
+ 
+-        void setArraySize(int32_t arraySize)
++        void setArraySize(int32_t p_arraySize)
+         {
+-            this->arraySize = arraySize;
++            this->arraySize = p_arraySize;
+         }
+ 
+         T* newObject()
+@@ -1211,7 +1211,7 @@ void btConvexHullInternal::computeInternal(int32_t start, int32_t end, Intermedi
+             return;
+         }
+     }
+-    // lint -fallthrough
++        [[fallthrough]]; // v and w are the same point: handle it as a single vertex
+     case 1: {
+         Vertex* v = originalVertices[start];
+         v->edges = NULL;
+diff --git a/thirdparty/vhacd/src/vhacdICHull.cpp b/thirdparty/vhacd/src/vhacdICHull.cpp
+index 989587c12..ebca58953 100644
+--- a/thirdparty/vhacd/src/vhacdICHull.cpp
++++ b/thirdparty/vhacd/src/vhacdICHull.cpp
+@@ -107,7 +107,6 @@ ICHullError ICHull::Process()
+             vertices.Next();
+             if (!GetMesh().CheckConsistancy()) {
+                 size_t nV = m_mesh.GetNVertices();
+-                CircularList<TMMVertex>& vertices = m_mesh.GetVertices();
+                 for (size_t v = 0; v < nV; ++v) {
+                     if (vertices.GetData().m_name == sc_dummyIndex) {
+                         vertices.Delete();
+@@ -149,7 +148,6 @@ ICHullError ICHull::Process()
+             m_mesh.m_edges.Next();
+         }
+         size_t nV = m_mesh.GetNVertices();
+-        CircularList<TMMVertex>& vertices = m_mesh.GetVertices();
+         for (size_t v = 0; v < nV; ++v) {
+             if (vertices.GetData().m_name == sc_dummyIndex) {
+                 vertices.Delete();
+@@ -228,7 +226,6 @@ ICHullError ICHull::Process(const uint32_t nPointsCH,
+             CleanUp(addedPoints);
+             if (!GetMesh().CheckConsistancy()) {
+                 size_t nV = m_mesh.GetNVertices();
+-                CircularList<TMMVertex>& vertices = m_mesh.GetVertices();
+                 for (size_t v = 0; v < nV; ++v) {
+                     if (vertices.GetData().m_name == sc_dummyIndex) {
+                         vertices.Delete();
+@@ -275,7 +272,6 @@ ICHullError ICHull::Process(const uint32_t nPointsCH,
+             m_mesh.m_edges.Next();
+         }
+         size_t nV = m_mesh.GetNVertices();
+-        CircularList<TMMVertex>& vertices = m_mesh.GetVertices();
+         for (size_t v = 0; v < nV; ++v) {
+             if (vertices.GetData().m_name == sc_dummyIndex) {
+                 vertices.Delete();
+diff --git a/thirdparty/vhacd/src/vhacdVolume.cpp b/thirdparty/vhacd/src/vhacdVolume.cpp
+index 6faa9a98a..3492b345d 100644
+--- a/thirdparty/vhacd/src/vhacdVolume.cpp
++++ b/thirdparty/vhacd/src/vhacdVolume.cpp
+@@ -1158,8 +1158,8 @@ inline bool TetrahedronSet::Add(Tetrahedron& tetrahedron)
+ {
+     double v = ComputeVolume4(tetrahedron.m_pts[0], tetrahedron.m_pts[1], tetrahedron.m_pts[2], tetrahedron.m_pts[3]);
+ 
+-    const double EPS = 0.0000000001;
+-    if (fabs(v) < EPS) {
++    const double addEps = 0.0000000001;
++    if (fabs(v) < addEps) {
+         return false;
+     }
+     else if (v < 0.0) {
+@@ -1170,8 +1170,8 @@ inline bool TetrahedronSet::Add(Tetrahedron& tetrahedron)
+ 
+     for (int32_t a = 0; a < 4; ++a) {
+         for (int32_t xx = 0; xx < 3; ++xx) {
+-            assert(tetrahedron.m_pts[a][xx] + EPS >= m_minBB[xx]);
+-            assert(tetrahedron.m_pts[a][xx] <= m_maxBB[xx] + EPS);
++            assert(tetrahedron.m_pts[a][xx] + addEps >= m_minBB[xx]);
++            assert(tetrahedron.m_pts[a][xx] <= m_maxBB[xx] + addEps);
+         }
+     }
+     m_tetrahedra.PushBack(tetrahedron);
+@@ -1481,7 +1481,6 @@ void TetrahedronSet::Clip(const Plane& plane,
+             }
+         }
+         else {
+-            int32_t nnew = 0;
+             for (int32_t j = 0; j < 6; ++j) {
+                 if (sign[edges[j][0]] * sign[edges[j][1]] == -1) {
+                     P0 = tetrahedron.m_pts[edges[j][0]];
+@@ -1496,7 +1495,6 @@ void TetrahedronSet::Clip(const Plane& plane,
+                     }
+                     posPts[npos++] = M;
+                     negPts[nneg++] = M;
+-                    ++nnew;
+                 }
+             }
+             negativePart->AddClippedTetrahedra(negPts, nneg);
+@@ -1524,7 +1522,7 @@ void TetrahedronSet::Convert(Mesh& mesh, const VOXEL_VALUE value) const
+         }
+     }
+ }
+-const double TetrahedronSet::ComputeVolume() const
++double TetrahedronSet::ComputeVolume() const
+ {
+     const size_t nTetrahedra = m_tetrahedra.Size();
+     if (nTetrahedra == 0)
+@@ -1536,7 +1534,7 @@ const double TetrahedronSet::ComputeVolume() const
+     }
+     return volume / 6.0;
+ }
+-const double TetrahedronSet::ComputeMaxVolumeError() const
++double TetrahedronSet::ComputeMaxVolumeError() const
+ {
+     const size_t nTetrahedra = m_tetrahedra.Size();
+     if (nTetrahedra == 0)

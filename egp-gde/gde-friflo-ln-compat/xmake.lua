@@ -1,0 +1,5 @@
+target("egp-addon-friflo-ln-compat")
+    set_kind("phony")
+    set_default(false)
+    add_deps("egp-managed-addon-gde-friflo-ln-compat")
+target_end()

@@ -1,0 +1,1613 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PhysicsServer3DExtension" inherits="PhysicsServer3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Provides virtual methods that can be overridden to create custom [PhysicsServer3D] implementations.
+	</brief_description>
+	<description>
+		This class extends [PhysicsServer3D] by providing additional virtual methods that can be overridden. When these methods are overridden, they will be called instead of the internal methods of the physics server.
+		Intended for use with GDExtension to create custom implementations of [PhysicsServer3D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_area_add_shape" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape" type="RID" />
+			<param index="2" name="transform" type="Transform3D" />
+			<param index="3" name="disabled" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.area_add_shape]. Must append [param shape] to [param area] with the local [param transform], initially disabled if [param disabled] is [code]true[/code]. The new shape receives the next shape index, which later calls use to refer to it.
+			</description>
+		</method>
+		<method name="_area_attach_object_instance_id" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="id" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.area_attach_object_instance_id]. Must store the instance ID [param id] of the [Object] (usually an [Area3D]) that owns [param area], so it can be returned by [method _area_get_object_instance_id] and reported in monitor callbacks and query results.
+			</description>
+		</method>
+		<method name="_area_clear_shapes" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_clear_shapes]. Must remove all shapes from [param area] without freeing the shape [RID]s themselves.
+			</description>
+		</method>
+		<method name="_area_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_create]. Must create a new area object and return the [RID] that identifies it. The new area should have its collision layer and mask set to [code]1[/code] and must not be monitorable until [method _area_set_monitorable] enables it.
+			</description>
+		</method>
+		<method name="_area_get_collision_layer" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_collision_layer]. Must return the physics layer or layers [param area] belongs to, as a bitmask.
+			</description>
+		</method>
+		<method name="_area_get_collision_mask" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_collision_mask]. Must return the physics layer or layers [param area] scans for contacts, as a bitmask.
+			</description>
+		</method>
+		<method name="_area_get_object_instance_id" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_object_instance_id]. Must return the instance ID previously set with [method _area_attach_object_instance_id], or [code]0[/code] if none was set.
+			</description>
+		</method>
+		<method name="_area_get_param" qualifiers="virtual required const">
+			<return type="Variant" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.AreaParameter" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_param]. Must return the value of the area parameter [param param] (see [enum PhysicsServer3D.AreaParameter]) for [param area].
+			</description>
+		</method>
+		<method name="_area_get_shape" qualifiers="virtual required const">
+			<return type="RID" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_shape]. Must return the [RID] of the shape at index [param shape_idx] in [param area].
+			</description>
+		</method>
+		<method name="_area_get_shape_count" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_shape_count]. Must return the number of shapes assigned to [param area].
+			</description>
+		</method>
+		<method name="_area_get_shape_transform" qualifiers="virtual required const">
+			<return type="Transform3D" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_shape_transform]. Must return the local transform of the shape at index [param shape_idx] in [param area].
+			</description>
+		</method>
+		<method name="_area_get_space" qualifiers="virtual required const">
+			<return type="RID" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_space]. Must return the [RID] of the space [param area] is assigned to, or an empty [RID] if it is not in a space.
+			</description>
+		</method>
+		<method name="_area_get_transform" qualifiers="virtual required const">
+			<return type="Transform3D" />
+			<param index="0" name="area" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_get_transform]. Must return the global transform of [param area].
+			</description>
+		</method>
+		<method name="_area_remove_shape" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.area_remove_shape]. Must remove the shape at index [param shape_idx] from [param area] without freeing the shape itself. The indices of the following shapes shift down by one, which [CollisionObject3D] relies on.
+			</description>
+		</method>
+		<method name="_area_set_area_monitor_callback" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="callback" type="Callable" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_area_monitor_callback]. Must store [param callback] and call it whenever a shape of another monitorable area enters or exits a shape of [param area], with the arguments described in [method PhysicsServer3D.area_set_area_monitor_callback]. An empty [Callable] disables area monitoring.
+			</description>
+		</method>
+		<method name="_area_set_collision_layer" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="layer" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_collision_layer]. Must set the physics layer or layers [param area] belongs to, given as the bitmask [param layer].
+			</description>
+		</method>
+		<method name="_area_set_collision_mask" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="mask" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_collision_mask]. Must set the physics layer or layers [param area] scans for contacts, given as the bitmask [param mask].
+			</description>
+		</method>
+		<method name="_area_set_monitor_callback" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="callback" type="Callable" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_monitor_callback]. Must store [param callback] and call it whenever a shape of a body enters or exits a shape of [param area], with the arguments described in [method PhysicsServer3D.area_set_monitor_callback]. An empty [Callable] disables body monitoring.
+			</description>
+		</method>
+		<method name="_area_set_monitorable" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="monitorable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_monitorable]. If [param monitorable] is [code]true[/code], [param area] must be detectable by other areas that monitor areas; otherwise they must ignore it. Called when [member Area3D.monitorable] changes.
+			</description>
+		</method>
+		<method name="_area_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.AreaParameter" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_param]. Must set the area parameter [param param] (see [enum PhysicsServer3D.AreaParameter]) of [param area] to [param value].
+			</description>
+		</method>
+		<method name="_area_set_ray_pickable" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_ray_pickable]. Sets whether [param area] can be detected by ray queries used for object picking (see [member CollisionObject3D.input_ray_pickable]).
+			</description>
+		</method>
+		<method name="_area_set_shape" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="shape" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_shape]. Must replace the shape at index [param shape_idx] in [param area] with [param shape], keeping its transform and index.
+			</description>
+		</method>
+		<method name="_area_set_shape_disabled" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="disabled" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_shape_disabled]. If [param disabled] is [code]true[/code], the shape at index [param shape_idx] in [param area] must be ignored for collision detection until it is enabled again.
+			</description>
+		</method>
+		<method name="_area_set_shape_transform" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="transform" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_shape_transform]. Must set the local transform of the shape at index [param shape_idx] in [param area] to [param transform].
+			</description>
+		</method>
+		<method name="_area_set_space" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="space" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_space]. Must move [param area] into [param space], removing it from its previous space. An empty [param space] removes the area from simulation.
+			</description>
+		</method>
+		<method name="_area_set_transform" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="area" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.area_set_transform]. Must set the global transform of [param area] to [param transform].
+			</description>
+		</method>
+		<method name="_body_add_collision_exception" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="excepted_body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_add_collision_exception]. Must add [param excepted_body] to the list of bodies that [param body] does not collide with.
+			</description>
+		</method>
+		<method name="_body_add_constant_central_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="force" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_add_constant_central_force]. Must add [param force] to the constant force of [param body], applied at its center of mass every physics step until it is changed with [method _body_set_constant_force].
+			</description>
+		</method>
+		<method name="_body_add_constant_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="force" type="Vector3" />
+			<param index="2" name="position" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_add_constant_force]. Must add a constant [param force] to [param body], applied every physics step at [param position], an offset from the body origin in global coordinates. A force applied away from the center of mass also adds constant torque.
+			</description>
+		</method>
+		<method name="_body_add_constant_torque" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="torque" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_add_constant_torque]. Must add [param torque] to the constant torque of [param body], applied every physics step until it is changed with [method _body_set_constant_torque].
+			</description>
+		</method>
+		<method name="_body_add_shape" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape" type="RID" />
+			<param index="2" name="transform" type="Transform3D" />
+			<param index="3" name="disabled" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.body_add_shape]. Must append [param shape] to [param body] with the local [param transform], initially disabled if [param disabled] is [code]true[/code]. The new shape receives the next shape index, which later calls use to refer to it.
+			</description>
+		</method>
+		<method name="_body_apply_central_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="force" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_apply_central_force]. Must apply [param force] at the center of mass of [param body] for the next physics step only, without affecting its rotation.
+			</description>
+		</method>
+		<method name="_body_apply_central_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="impulse" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_apply_central_impulse]. Must apply the time-independent [param impulse] at the center of mass of [param body], changing its linear velocity immediately without affecting its rotation.
+			</description>
+		</method>
+		<method name="_body_apply_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="force" type="Vector3" />
+			<param index="2" name="position" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_apply_force]. Must apply [param force] to [param body] for the next physics step only, at [param position], an offset from the body origin in global coordinates.
+			</description>
+		</method>
+		<method name="_body_apply_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="impulse" type="Vector3" />
+			<param index="2" name="position" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_apply_impulse]. Must apply the time-independent [param impulse] to [param body] at [param position], an offset from the body origin in global coordinates, changing its linear and angular velocity immediately.
+			</description>
+		</method>
+		<method name="_body_apply_torque" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="torque" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_apply_torque]. Must apply [param torque] to [param body] for the next physics step only, without affecting its position.
+			</description>
+		</method>
+		<method name="_body_apply_torque_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="impulse" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_apply_torque_impulse]. Must apply the time-independent rotational [param impulse] to [param body], changing its angular velocity immediately.
+			</description>
+		</method>
+		<method name="_body_attach_object_instance_id" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="id" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_attach_object_instance_id]. Must store the instance ID [param id] of the [Object] (usually a [PhysicsBody3D]) that owns [param body], so it can be returned by [method _body_get_object_instance_id] and reported in contacts and query results.
+			</description>
+		</method>
+		<method name="_body_clear_shapes" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_clear_shapes]. Must remove all shapes from [param body] without freeing the shape [RID]s themselves.
+			</description>
+		</method>
+		<method name="_body_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_create]. Must create a new body object and return the [RID] that identifies it. The new body should have its collision layer and mask set to [code]1[/code] and its mode set to [constant PhysicsServer3D.BODY_MODE_RIGID].
+			</description>
+		</method>
+		<method name="_body_get_collision_exceptions" qualifiers="virtual required const">
+			<return type="RID[]" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Called to list the collision exceptions of [param body], for example by [method PhysicsBody3D.get_collision_exceptions]. Must return the [RID]s of all bodies added with [method _body_add_collision_exception] and not yet removed.
+			</description>
+		</method>
+		<method name="_body_get_collision_layer" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_collision_layer]. Must return the physics layer or layers [param body] belongs to, as a bitmask.
+			</description>
+		</method>
+		<method name="_body_get_collision_mask" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_collision_mask]. Must return the physics layer or layers [param body] can collide with, as a bitmask.
+			</description>
+		</method>
+		<method name="_body_get_collision_priority" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_collision_priority]. Must return the collision priority of [param body], as set with [method _body_set_collision_priority].
+			</description>
+		</method>
+		<method name="_body_get_constant_force" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_constant_force]. Must return the total constant positional force applied to [param body] every physics step.
+			</description>
+		</method>
+		<method name="_body_get_constant_torque" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_constant_torque]. Must return the total constant rotational force applied to [param body] every physics step.
+			</description>
+		</method>
+		<method name="_body_get_contacts_reported_depth_threshold" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Must return the contact depth threshold of [param body] set with [method _body_set_contacts_reported_depth_threshold]. This method has no public [PhysicsServer3D] counterpart and the engine's built-in nodes do not call it.
+			</description>
+		</method>
+		<method name="_body_get_direct_state" qualifiers="virtual required">
+			<return type="PhysicsDirectBodyState3D" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_direct_state]. Must return a [PhysicsDirectBodyState3D] (typically a [PhysicsDirectBodyState3DExtension]) giving direct access to the state of [param body], or [code]null[/code] if the body is not in a space.
+			</description>
+		</method>
+		<method name="_body_get_max_contacts_reported" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_max_contacts_reported]. Must return the maximum number of contacts [param body] records, as set with [method _body_set_max_contacts_reported].
+			</description>
+		</method>
+		<method name="_body_get_mode" qualifiers="virtual required const">
+			<return type="int" enum="PhysicsServer3D.BodyMode" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_mode]. Must return the [enum PhysicsServer3D.BodyMode] of [param body].
+			</description>
+		</method>
+		<method name="_body_get_object_instance_id" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_object_instance_id]. Must return the instance ID previously set with [method _body_attach_object_instance_id], or [code]0[/code] if none was set.
+			</description>
+		</method>
+		<method name="_body_get_param" qualifiers="virtual required const">
+			<return type="Variant" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.BodyParameter" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_param]. Must return the value of the body parameter [param param] (see [enum PhysicsServer3D.BodyParameter]) for [param body].
+			</description>
+		</method>
+		<method name="_body_get_shape" qualifiers="virtual required const">
+			<return type="RID" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_shape]. Must return the [RID] of the shape at index [param shape_idx] in [param body].
+			</description>
+		</method>
+		<method name="_body_get_shape_count" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_shape_count]. Must return the number of shapes assigned to [param body].
+			</description>
+		</method>
+		<method name="_body_get_shape_transform" qualifiers="virtual required const">
+			<return type="Transform3D" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_shape_transform]. Must return the local transform of the shape at index [param shape_idx] in [param body].
+			</description>
+		</method>
+		<method name="_body_get_space" qualifiers="virtual required const">
+			<return type="RID" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_space]. Must return the [RID] of the space [param body] is assigned to, or an empty [RID] if it is not in a space.
+			</description>
+		</method>
+		<method name="_body_get_state" qualifiers="virtual required const">
+			<return type="Variant" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="state" type="int" enum="PhysicsServer3D.BodyState" />
+			<description>
+				Implements [method PhysicsServer3D.body_get_state]. Must return the value of the body state [param state] (see [enum PhysicsServer3D.BodyState]) for [param body], such as its transform or velocity.
+			</description>
+		</method>
+		<method name="_body_get_user_flags" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Must return the flags set on [param body] with [method _body_set_user_flags]. This method has no public [PhysicsServer3D] counterpart and the engine's built-in nodes do not call it.
+			</description>
+		</method>
+		<method name="_body_is_axis_locked" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="axis" type="int" enum="PhysicsServer3D.BodyAxis" />
+			<description>
+				Implements [method PhysicsServer3D.body_is_axis_locked]. Must return [code]true[/code] if movement or rotation of [param body] along the [enum PhysicsServer3D.BodyAxis] [param axis] is locked.
+			</description>
+		</method>
+		<method name="_body_is_continuous_collision_detection_enabled" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_is_continuous_collision_detection_enabled]. Must return [code]true[/code] if continuous collision detection is enabled for [param body].
+			</description>
+		</method>
+		<method name="_body_is_omitting_force_integration" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_is_omitting_force_integration]. Must return [code]true[/code] if [param body] skips the standard force integration, as set with [method _body_set_omit_force_integration].
+			</description>
+		</method>
+		<method name="_body_remove_collision_exception" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="excepted_body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_remove_collision_exception]. Must remove [param excepted_body] from the list of bodies that [param body] does not collide with.
+			</description>
+		</method>
+		<method name="_body_remove_shape" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_remove_shape]. Must remove the shape at index [param shape_idx] from [param body] without freeing the shape itself. The indices of the following shapes shift down by one, which [CollisionObject3D] relies on.
+			</description>
+		</method>
+		<method name="_body_reset_mass_properties" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_reset_mass_properties]. Must restore the inertia and center of mass of [param body] to the values computed from its shapes, discarding custom values set with [method _body_set_param].
+			</description>
+		</method>
+		<method name="_body_set_axis_lock" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="axis" type="int" enum="PhysicsServer3D.BodyAxis" />
+			<param index="2" name="lock" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_axis_lock]. If [param lock] is [code]true[/code], movement or rotation of [param body] along the [enum PhysicsServer3D.BodyAxis] [param axis] must be prevented. Called when the axis lock properties of a [PhysicsBody3D] change.
+			</description>
+		</method>
+		<method name="_body_set_axis_velocity" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="axis_velocity" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_axis_velocity]. Must replace the component of the linear velocity of [param body] along the direction of [param axis_velocity] with [param axis_velocity], leaving the perpendicular components unchanged.
+			</description>
+		</method>
+		<method name="_body_set_collision_layer" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="layer" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_collision_layer]. Must set the physics layer or layers [param body] belongs to, given as the bitmask [param layer].
+			</description>
+		</method>
+		<method name="_body_set_collision_mask" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mask" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_collision_mask]. Must set the physics layer or layers [param body] can collide with, given as the bitmask [param mask].
+			</description>
+		</method>
+		<method name="_body_set_collision_priority" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="priority" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_collision_priority]. Must set the collision priority of [param body] to [param priority]. The higher the priority, the less other bodies should penetrate it when collisions are resolved (see [member CollisionObject3D.collision_priority]).
+			</description>
+		</method>
+		<method name="_body_set_constant_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="force" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_constant_force]. Must replace the total constant positional force applied to [param body] every physics step with [param force].
+			</description>
+		</method>
+		<method name="_body_set_constant_torque" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="torque" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_constant_torque]. Must replace the total constant rotational force applied to [param body] every physics step with [param torque].
+			</description>
+		</method>
+		<method name="_body_set_contacts_reported_depth_threshold" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="threshold" type="float" />
+			<description>
+				Sets the contact depth threshold of [param body] to [param threshold]. This method has no public [PhysicsServer3D] counterpart and the engine's built-in nodes do not call it; an implementation only needs to store the value for [method _body_get_contacts_reported_depth_threshold].
+			</description>
+		</method>
+		<method name="_body_set_enable_continuous_collision_detection" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_enable_continuous_collision_detection]. If [param enable] is [code]true[/code], [param body] must use continuous collision detection, which predicts collisions along its motion instead of correcting them afterwards, so fast bodies do not pass through others.
+			</description>
+		</method>
+		<method name="_body_set_force_integration_callback" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="callable" type="Callable" />
+			<param index="2" name="userdata" type="Variant" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_force_integration_callback]. Must store [param callable] and call it every physics step before the standard force integration of [param body], passing its [PhysicsDirectBodyState3D] and, if [param userdata] is not [code]null[/code], [param userdata] as a second argument. An empty [Callable] clears the callback.
+			</description>
+		</method>
+		<method name="_body_set_max_contacts_reported" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="amount" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_max_contacts_reported]. Must set the maximum number of contacts [param body] records to [param amount]. Contacts are only recorded when [param amount] is greater than [code]0[/code]; they are read through the body's [PhysicsDirectBodyState3D].
+			</description>
+		</method>
+		<method name="_body_set_mode" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mode" type="int" enum="PhysicsServer3D.BodyMode" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_mode]. Must set the [enum PhysicsServer3D.BodyMode] of [param body] to [param mode].
+			</description>
+		</method>
+		<method name="_body_set_omit_force_integration" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_omit_force_integration]. If [param enable] is [code]true[/code], [param body] must not use applied forces, torques and damping to update its velocities; the callback set with [method _body_set_force_integration_callback] is then responsible for that. Called when [member RigidBody3D.custom_integrator] changes.
+			</description>
+		</method>
+		<method name="_body_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.BodyParameter" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_param]. Must set the body parameter [param param] (see [enum PhysicsServer3D.BodyParameter]) of [param body] to [param value].
+			</description>
+		</method>
+		<method name="_body_set_ray_pickable" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_ray_pickable]. Sets whether [param body] can be detected by ray queries used for object picking (see [member CollisionObject3D.input_ray_pickable]).
+			</description>
+		</method>
+		<method name="_body_set_shape" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="shape" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_shape]. Must replace the shape at index [param shape_idx] in [param body] with [param shape], keeping its transform and index.
+			</description>
+		</method>
+		<method name="_body_set_shape_disabled" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="disabled" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_shape_disabled]. If [param disabled] is [code]true[/code], the shape at index [param shape_idx] in [param body] must be ignored for collision detection until it is enabled again.
+			</description>
+		</method>
+		<method name="_body_set_shape_transform" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="transform" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_shape_transform]. Must set the local transform of the shape at index [param shape_idx] in [param body] to [param transform].
+			</description>
+		</method>
+		<method name="_body_set_space" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="space" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_space]. Must move [param body] into [param space], removing it from its previous space. An empty [param space] removes the body from simulation.
+			</description>
+		</method>
+		<method name="_body_set_state" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="state" type="int" enum="PhysicsServer3D.BodyState" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_state]. Must set the body state [param state] (see [enum PhysicsServer3D.BodyState]) of [param body] to [param value], such as its transform or velocity.
+			</description>
+		</method>
+		<method name="_body_set_state_sync_callback" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="callable" type="Callable" />
+			<description>
+				Implements [method PhysicsServer3D.body_set_state_sync_callback]. Must store [param callable] and call it once per physics frame, with the [PhysicsDirectBodyState3D] of [param body] as its only argument, if the body was active during the previous physics step. Nodes use it to fetch the latest body state. An empty [Callable] clears the callback.
+			</description>
+		</method>
+		<method name="_body_set_user_flags" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="flags" type="int" />
+			<description>
+				Sets user-defined [param flags] on [param body]. This method has no public [PhysicsServer3D] counterpart and the engine's built-in nodes do not call it; an implementation only needs to store the value for [method _body_get_user_flags].
+			</description>
+		</method>
+		<method name="_body_test_motion" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="from" type="Transform3D" />
+			<param index="2" name="motion" type="Vector3" />
+			<param index="3" name="margin" type="float" />
+			<param index="4" name="max_collisions" type="int" />
+			<param index="5" name="collide_separation_ray" type="bool" />
+			<param index="6" name="recovery_as_collision" type="bool" />
+			<param index="7" name="r_result" type="PhysicsServer3DExtensionMotionResult*" />
+			<description>
+				Implements [method PhysicsServer3D.body_test_motion]. Must test whether moving [param body] from the global transform [param from] along [param motion] would collide, using [param margin] as the collision margin and reporting at most [param max_collisions] collisions. If [param collide_separation_ray] is [code]true[/code], separation ray shapes must collide; if [param recovery_as_collision] is [code]true[/code], collisions found while recovering from penetration must also be reported. Use [method body_test_motion_is_excluding_body] and [method body_test_motion_is_excluding_object] to skip what the caller excluded.
+				If [param r_result] is not [code]null[/code], the override must fill it with the travel, remainder and collision details. Must return [code]true[/code] if a collision was detected.
+			</description>
+		</method>
+		<method name="_box_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.box_shape_create]. Must create a box shape and return its [RID]. Its half-extents are set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_capsule_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.capsule_shape_create]. Must create a capsule shape and return its [RID]. Its height and radius are set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_concave_polygon_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.concave_polygon_shape_create]. Must create a concave polygon (trimesh) shape and return its [RID]. Its triangles are set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_cone_twist_joint_get_applied_force" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_cone_twist_joint_get_applied_torque" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_cone_twist_joint_get_param" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.ConeTwistJointParam" />
+			<description>
+				Implements [method PhysicsServer3D.cone_twist_joint_get_param]. Must return the value of the cone twist joint parameter [param param] (see [enum PhysicsServer3D.ConeTwistJointParam]) of [param joint].
+			</description>
+		</method>
+		<method name="_cone_twist_joint_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.ConeTwistJointParam" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.cone_twist_joint_set_param]. Must set the cone twist joint parameter [param param] (see [enum PhysicsServer3D.ConeTwistJointParam]) of [param joint] to [param value].
+			</description>
+		</method>
+		<method name="_convex_polygon_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.convex_polygon_shape_create]. Must create a convex polygon shape and return its [RID]. Its points are set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_custom_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.custom_shape_create]. Must create a custom shape and return its [RID]; an implementation without custom shapes may report an error instead. Its data is set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_cylinder_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.cylinder_shape_create]. Must create a cylinder shape and return its [RID]. Its height and radius are set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_end_sync" qualifiers="virtual required">
+			<return type="void" />
+			<description>
+				Called by the main loop after nodes have run their physics processing, right before [method _step], and also when the main loop quits during physics processing. Ends the part of the physics frame that started with [method _sync].
+			</description>
+		</method>
+		<method name="_finish" qualifiers="virtual required">
+			<return type="void" />
+			<description>
+				Called once when the physics server shuts down. Must release the resources allocated in [method _init].
+			</description>
+		</method>
+		<method name="_flush_queries" qualifiers="virtual required">
+			<return type="void" />
+			<description>
+				Called by the main loop every physics frame right after [method _sync], before nodes run their physics processing. Must dispatch the notifications collected during the last step, such as area monitor callbacks and body state synchronization callbacks. While it runs, [method _is_flushing_queries] must return [code]true[/code].
+			</description>
+		</method>
+		<method name="_free_rid" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="rid" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.free_rid]. Must destroy the object identified by [param rid], which can be any shape, space, area, body, soft body or joint created by this server, and report an error if [param rid] is unknown.
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_get_angular_target_rotation" qualifiers="virtual required const">
+			<return type="Quaternion" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.generic_6dof_joint_get_angular_target_rotation]. Must return the target orientation of body B relative to body A for [param joint], as a body-space [Quaternion].
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_get_applied_force" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_get_applied_torque" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_get_flag" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="axis" type="int" enum="Vector3.Axis" />
+			<param index="2" name="flag" type="int" enum="PhysicsServer3D.G6DOFJointAxisFlag" />
+			<description>
+				Implements [method PhysicsServer3D.generic_6dof_joint_get_flag]. Must return the value of the 6DOF joint flag [param flag] (see [enum PhysicsServer3D.G6DOFJointAxisFlag]) of [param joint] on the given [param axis].
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_get_param" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="axis" type="int" enum="Vector3.Axis" />
+			<param index="2" name="param" type="int" enum="PhysicsServer3D.G6DOFJointAxisParam" />
+			<description>
+				Implements [method PhysicsServer3D.generic_6dof_joint_get_param]. Must return the value of the 6DOF joint parameter [param param] (see [enum PhysicsServer3D.G6DOFJointAxisParam]) of [param joint] on the given [param axis].
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_set_angular_target_rotation" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="target_rotation" type="Quaternion" />
+			<description>
+				Implements [method PhysicsServer3D.generic_6dof_joint_set_angular_target_rotation]. Must set the target orientation of body B relative to body A for [param joint] to [param target_rotation], a body-space [Quaternion]. Implementations without angular targets may ignore it.
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_set_flag" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="axis" type="int" enum="Vector3.Axis" />
+			<param index="2" name="flag" type="int" enum="PhysicsServer3D.G6DOFJointAxisFlag" />
+			<param index="3" name="enable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.generic_6dof_joint_set_flag]. Must set the 6DOF joint flag [param flag] (see [enum PhysicsServer3D.G6DOFJointAxisFlag]) of [param joint] on the given [param axis] to [param enable].
+			</description>
+		</method>
+		<method name="_generic_6dof_joint_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="axis" type="int" enum="Vector3.Axis" />
+			<param index="2" name="param" type="int" enum="PhysicsServer3D.G6DOFJointAxisParam" />
+			<param index="3" name="value" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.generic_6dof_joint_set_param]. Must set the 6DOF joint parameter [param param] (see [enum PhysicsServer3D.G6DOFJointAxisParam]) of [param joint] on the given [param axis] to [param value].
+			</description>
+		</method>
+		<method name="_get_process_info" qualifiers="virtual required">
+			<return type="int" />
+			<param index="0" name="process_info" type="int" enum="PhysicsServer3D.ProcessInfo" />
+			<description>
+				Implements [method PhysicsServer3D.get_process_info]. Must return the value of the physics engine statistic [param process_info] (see [enum PhysicsServer3D.ProcessInfo]), such as the number of active objects or collision pairs.
+			</description>
+		</method>
+		<method name="_heightmap_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.heightmap_shape_create]. Must create a heightmap shape and return its [RID]. Its data is set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_hinge_joint_get_applied_force" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_hinge_joint_get_applied_torque" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_hinge_joint_get_flag" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="flag" type="int" enum="PhysicsServer3D.HingeJointFlag" />
+			<description>
+				Implements [method PhysicsServer3D.hinge_joint_get_flag]. Must return the value of the hinge joint flag [param flag] (see [enum PhysicsServer3D.HingeJointFlag]) of [param joint].
+			</description>
+		</method>
+		<method name="_hinge_joint_get_param" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.HingeJointParam" />
+			<description>
+				Implements [method PhysicsServer3D.hinge_joint_get_param]. Must return the value of the hinge joint parameter [param param] (see [enum PhysicsServer3D.HingeJointParam]) of [param joint].
+			</description>
+		</method>
+		<method name="_hinge_joint_set_flag" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="flag" type="int" enum="PhysicsServer3D.HingeJointFlag" />
+			<param index="2" name="enabled" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.hinge_joint_set_flag]. Must set the hinge joint flag [param flag] (see [enum PhysicsServer3D.HingeJointFlag]) of [param joint] to [param enabled].
+			</description>
+		</method>
+		<method name="_hinge_joint_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.HingeJointParam" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.hinge_joint_set_param]. Must set the hinge joint parameter [param param] (see [enum PhysicsServer3D.HingeJointParam]) of [param joint] to [param value].
+			</description>
+		</method>
+		<method name="_init" qualifiers="virtual required">
+			<return type="void" />
+			<description>
+				Called once when the physics server is initialized, before it is used for simulation. Must allocate the resources the server needs.
+			</description>
+		</method>
+		<method name="_is_flushing_queries" qualifiers="virtual required const">
+			<return type="bool" />
+			<description>
+				Must return [code]true[/code] while [method _flush_queries] is dispatching callbacks. The engine uses it to block changes that are unsafe during those callbacks, such as changing [member Area3D.monitorable].
+			</description>
+		</method>
+		<method name="_joint_clear" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.joint_clear]. Must detach [param joint] from its bodies and reset it to an unconfigured joint, keeping its [RID] valid so it can be configured again with one of the [code]_joint_make_*[/code] methods. Called by [Joint3D] when its bodies are invalid or it leaves the scene tree.
+			</description>
+		</method>
+		<method name="_joint_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.joint_create]. Must create an unconfigured joint and return the [RID] that identifies it. Its type and bodies are set afterwards with one of the [code]_joint_make_*[/code] methods.
+			</description>
+		</method>
+		<method name="_joint_disable_collisions_between_bodies" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="disable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.joint_disable_collisions_between_bodies]. If [param disable] is [code]true[/code], the bodies attached to [param joint] must not collide with each other.
+			</description>
+		</method>
+		<method name="_joint_get_solver_priority" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.joint_get_solver_priority]. Must return the solver priority of [param joint], as set with [method _joint_set_solver_priority].
+			</description>
+		</method>
+		<method name="_joint_get_type" qualifiers="virtual required const">
+			<return type="int" enum="PhysicsServer3D.JointType" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.joint_get_type]. Must return the [enum PhysicsServer3D.JointType] of [param joint].
+			</description>
+		</method>
+		<method name="_joint_is_disabled_collisions_between_bodies" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.joint_is_disabled_collisions_between_bodies]. Must return [code]true[/code] if collisions between the bodies attached to [param joint] are disabled.
+			</description>
+		</method>
+		<method name="_joint_make_cone_twist" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="body_A" type="RID" />
+			<param index="2" name="local_ref_A" type="Transform3D" />
+			<param index="3" name="body_B" type="RID" />
+			<param index="4" name="local_ref_B" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.joint_make_cone_twist]. Must turn [param joint] into a cone twist joint between [param body_A] and [param body_B]. [param local_ref_A] and [param local_ref_B] are the joint frames in the local space of each body.
+			</description>
+		</method>
+		<method name="_joint_make_generic_6dof" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="body_A" type="RID" />
+			<param index="2" name="local_ref_A" type="Transform3D" />
+			<param index="3" name="body_B" type="RID" />
+			<param index="4" name="local_ref_B" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.joint_make_generic_6dof]. Must turn [param joint] into a generic six degrees of freedom (6DOF) joint between [param body_A] and [param body_B]. [param local_ref_A] and [param local_ref_B] are the joint frames in the local space of each body.
+			</description>
+		</method>
+		<method name="_joint_make_hinge" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="body_A" type="RID" />
+			<param index="2" name="hinge_A" type="Transform3D" />
+			<param index="3" name="body_B" type="RID" />
+			<param index="4" name="hinge_B" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.joint_make_hinge]. Must turn [param joint] into a hinge joint between [param body_A] and [param body_B]. [param hinge_A] and [param hinge_B] are the hinge frames in the local space of each body.
+			</description>
+		</method>
+		<method name="_joint_make_hinge_simple" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="body_A" type="RID" />
+			<param index="2" name="pivot_A" type="Vector3" />
+			<param index="3" name="axis_A" type="Vector3" />
+			<param index="4" name="body_B" type="RID" />
+			<param index="5" name="pivot_B" type="Vector3" />
+			<param index="6" name="axis_B" type="Vector3" />
+			<description>
+				Must turn [param joint] into a hinge joint between [param body_A] and [param body_B], defined by a pivot point and a hinge axis for each body: [param pivot_A] and [param axis_A] for [param body_A], [param pivot_B] and [param axis_B] for [param body_B]. This method has no public [PhysicsServer3D] counterpart and the engine's built-in nodes do not call it.
+			</description>
+		</method>
+		<method name="_joint_make_pin" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="body_A" type="RID" />
+			<param index="2" name="local_A" type="Vector3" />
+			<param index="3" name="body_B" type="RID" />
+			<param index="4" name="local_B" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.joint_make_pin]. Must turn [param joint] into a pin joint between [param body_A] and [param body_B]. [param local_A] and [param local_B] are the pin position in the local space of each body.
+			</description>
+		</method>
+		<method name="_joint_make_slider" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="body_A" type="RID" />
+			<param index="2" name="local_ref_A" type="Transform3D" />
+			<param index="3" name="body_B" type="RID" />
+			<param index="4" name="local_ref_B" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.joint_make_slider]. Must turn [param joint] into a slider joint between [param body_A] and [param body_B]. [param local_ref_A] and [param local_ref_B] are the joint frames in the local space of each body.
+			</description>
+		</method>
+		<method name="_joint_set_solver_priority" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="priority" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.joint_set_solver_priority]. Must set the solver priority of [param joint] to [param priority]. Implementations that do not support joint solver priority may ignore it.
+			</description>
+		</method>
+		<method name="_pin_joint_get_applied_force" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_pin_joint_get_local_a" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.pin_joint_get_local_a]. Must return the position of [param joint] in the local space of its first body.
+			</description>
+		</method>
+		<method name="_pin_joint_get_local_b" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.pin_joint_get_local_b]. Must return the position of [param joint] in the local space of its second body.
+			</description>
+		</method>
+		<method name="_pin_joint_get_param" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.PinJointParam" />
+			<description>
+				Implements [method PhysicsServer3D.pin_joint_get_param]. Must return the value of the pin joint parameter [param param] (see [enum PhysicsServer3D.PinJointParam]) of [param joint].
+			</description>
+		</method>
+		<method name="_pin_joint_set_local_a" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="local_A" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.pin_joint_set_local_a]. Must set the position of [param joint] in the local space of its first body to [param local_A].
+			</description>
+		</method>
+		<method name="_pin_joint_set_local_b" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="local_B" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.pin_joint_set_local_b]. Must set the position of [param joint] in the local space of its second body to [param local_B].
+			</description>
+		</method>
+		<method name="_pin_joint_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.PinJointParam" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.pin_joint_set_param]. Must set the pin joint parameter [param param] (see [enum PhysicsServer3D.PinJointParam]) of [param joint] to [param value].
+			</description>
+		</method>
+		<method name="_separation_ray_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.separation_ray_shape_create]. Must create a separation ray shape and return its [RID]. Its length and slide-on-slope setting are set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_set_active" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="active" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.set_active]. If [param active] is [code]false[/code], the server should not advance the simulation in [method _step] until it is activated again.
+			</description>
+		</method>
+		<method name="_shape_get_custom_solver_bias" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="shape" type="RID" />
+			<description>
+				Must return the custom solver bias of [param shape], as set with [method _shape_set_custom_solver_bias].
+			</description>
+		</method>
+		<method name="_shape_get_data" qualifiers="virtual required const">
+			<return type="Variant" />
+			<param index="0" name="shape" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.shape_get_data]. Must return the data that configures [param shape], in the format accepted by [method _shape_set_data] for its shape type.
+			</description>
+		</method>
+		<method name="_shape_get_margin" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="shape" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.shape_get_margin]. Must return the collision margin of [param shape].
+			</description>
+		</method>
+		<method name="_shape_get_type" qualifiers="virtual required const">
+			<return type="int" enum="PhysicsServer3D.ShapeType" />
+			<param index="0" name="shape" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.shape_get_type]. Must return the [enum PhysicsServer3D.ShapeType] of [param shape].
+			</description>
+		</method>
+		<method name="_shape_set_custom_solver_bias" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="shape" type="RID" />
+			<param index="1" name="bias" type="float" />
+			<description>
+				Called when [member Shape3D.custom_solver_bias] changes. Must set the custom solver bias of [param shape] to [param bias]. Implementations that do not use a solver bias may only store the value.
+			</description>
+		</method>
+		<method name="_shape_set_data" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="shape" type="RID" />
+			<param index="1" name="data" type="Variant" />
+			<description>
+				Implements [method PhysicsServer3D.shape_set_data]. Must configure [param shape] from [param data], whose format depends on the shape type as described in [method PhysicsServer3D.shape_set_data].
+			</description>
+		</method>
+		<method name="_shape_set_margin" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="shape" type="RID" />
+			<param index="1" name="margin" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.shape_set_margin]. Must set the collision margin of [param shape] to [param margin]. Implementations that do not use margins may only store the value.
+			</description>
+		</method>
+		<method name="_slider_joint_get_applied_force" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_slider_joint_get_applied_torque" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="_slider_joint_get_param" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.SliderJointParam" />
+			<description>
+				Implements [method PhysicsServer3D.slider_joint_get_param]. Must return the value of the slider joint parameter [param param] (see [enum PhysicsServer3D.SliderJointParam]) of [param joint].
+			</description>
+		</method>
+		<method name="_slider_joint_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="joint" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.SliderJointParam" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.slider_joint_set_param]. Must set the slider joint parameter [param param] (see [enum PhysicsServer3D.SliderJointParam]) of [param joint] to [param value].
+			</description>
+		</method>
+		<method name="_soft_body_add_collision_exception" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="body_b" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_add_collision_exception]. Must add [param body_b] to the list of bodies that the soft body [param body] does not collide with.
+			</description>
+		</method>
+		<method name="_soft_body_apply_central_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="force" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_apply_central_force]. Must distribute [param force] over all points of the soft body [param body] for the next physics step only.
+			</description>
+		</method>
+		<method name="_soft_body_apply_central_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="impulse" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_apply_central_impulse]. Must distribute the time-independent [param impulse] over all points of the soft body [param body], changing their velocities immediately.
+			</description>
+		</method>
+		<method name="_soft_body_apply_point_force" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="point_index" type="int" />
+			<param index="2" name="force" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_apply_point_force]. Must apply [param force] to the point at [param point_index] of the soft body [param body] for the next physics step only.
+			</description>
+		</method>
+		<method name="_soft_body_apply_point_impulse" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="point_index" type="int" />
+			<param index="2" name="impulse" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_apply_point_impulse]. Must apply the time-independent [param impulse] to the point at [param point_index] of the soft body [param body], changing its velocity immediately.
+			</description>
+		</method>
+		<method name="_soft_body_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_create]. Must create a new soft body and return the [RID] that identifies it.
+			</description>
+		</method>
+		<method name="_soft_body_get_bounds" qualifiers="virtual required const">
+			<return type="AABB" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_bounds]. Must return the axis-aligned bounding box of the soft body [param body] in global coordinates.
+			</description>
+		</method>
+		<method name="_soft_body_get_collision_exceptions" qualifiers="virtual required const">
+			<return type="RID[]" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Called to list the collision exceptions of the soft body [param body], for example by [method SoftBody3D.get_collision_exceptions]. Must return the [RID]s of all bodies added with [method _soft_body_add_collision_exception] and not yet removed.
+			</description>
+		</method>
+		<method name="_soft_body_get_collision_layer" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_collision_layer]. Must return the physics layer or layers the soft body [param body] belongs to, as a bitmask.
+			</description>
+		</method>
+		<method name="_soft_body_get_collision_mask" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_collision_mask]. Must return the physics layer or layers the soft body [param body] can collide with, as a bitmask.
+			</description>
+		</method>
+		<method name="_soft_body_get_damping_coefficient" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_damping_coefficient]. Must return the damping coefficient of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_get_drag_coefficient" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_drag_coefficient]. Must return the drag coefficient of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_get_linear_stiffness" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_linear_stiffness]. Must return the linear stiffness of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_get_point_global_position" qualifiers="virtual required const">
+			<return type="Vector3" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="point_index" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_point_global_position]. Must return the current position of the point at [param point_index] of the soft body [param body], in global coordinates.
+			</description>
+		</method>
+		<method name="_soft_body_get_pressure_coefficient" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_pressure_coefficient]. Must return the pressure coefficient of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_get_shrinking_factor" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_shrinking_factor]. Must return the shrinking factor of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_get_simulation_precision" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_simulation_precision]. Must return the simulation precision of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_get_space" qualifiers="virtual required const">
+			<return type="RID" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_space]. Must return the [RID] of the space the soft body [param body] is assigned to, or an empty [RID] if it is not in a space.
+			</description>
+		</method>
+		<method name="_soft_body_get_state" qualifiers="virtual required const">
+			<return type="Variant" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="state" type="int" enum="PhysicsServer3D.BodyState" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_state]. Must return the value of the body state [param state] (see [enum PhysicsServer3D.BodyState]) for the soft body [param body]. Implementations may return [code]null[/code] for states they do not support.
+			</description>
+		</method>
+		<method name="_soft_body_get_total_mass" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_get_total_mass]. Must return the total mass of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_is_point_pinned" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="point_index" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_is_point_pinned]. Must return [code]true[/code] if the point at [param point_index] of the soft body [param body] is pinned.
+			</description>
+		</method>
+		<method name="_soft_body_move_point" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="point_index" type="int" />
+			<param index="2" name="global_position" type="Vector3" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_move_point]. Must move the point at [param point_index] of the soft body [param body] to [param global_position], in global coordinates.
+			</description>
+		</method>
+		<method name="_soft_body_pin_point" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="point_index" type="int" />
+			<param index="2" name="pin" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_pin_point]. Must pin the point at [param point_index] of the soft body [param body] if [param pin] is [code]true[/code], or unpin it otherwise. A pinned point is not moved by forces but can still be moved with [method _soft_body_move_point].
+			</description>
+		</method>
+		<method name="_soft_body_remove_all_pinned_points" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_remove_all_pinned_points]. Must unpin all points of the soft body [param body].
+			</description>
+		</method>
+		<method name="_soft_body_remove_collision_exception" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="body_b" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_remove_collision_exception]. Must remove [param body_b] from the list of bodies that the soft body [param body] does not collide with.
+			</description>
+		</method>
+		<method name="_soft_body_set_collision_layer" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="layer" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_collision_layer]. Must set the physics layer or layers the soft body [param body] belongs to, given as the bitmask [param layer].
+			</description>
+		</method>
+		<method name="_soft_body_set_collision_mask" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mask" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_collision_mask]. Must set the physics layer or layers the soft body [param body] can collide with, given as the bitmask [param mask].
+			</description>
+		</method>
+		<method name="_soft_body_set_damping_coefficient" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="damping_coefficient" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_damping_coefficient]. Must set the damping coefficient of the soft body [param body] to [param damping_coefficient]. Higher values slow the body down more when forces are applied.
+			</description>
+		</method>
+		<method name="_soft_body_set_drag_coefficient" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="drag_coefficient" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_drag_coefficient]. Must set the drag coefficient (air resistance) of the soft body [param body] to [param drag_coefficient].
+			</description>
+		</method>
+		<method name="_soft_body_set_linear_stiffness" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="linear_stiffness" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_linear_stiffness]. Must set the linear stiffness of the soft body [param body] to [param linear_stiffness], a value between [code]0.0[/code] and [code]1.0[/code]. Higher values make the body stiffer.
+			</description>
+		</method>
+		<method name="_soft_body_set_mesh" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mesh" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_mesh]. Must build the points and faces of the soft body [param body] from the rendering mesh [param mesh].
+			</description>
+		</method>
+		<method name="_soft_body_set_pressure_coefficient" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="pressure_coefficient" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_pressure_coefficient]. Must set the pressure coefficient of the soft body [param body] to [param pressure_coefficient]. Higher values increase the simulated pressure inside the body.
+			</description>
+		</method>
+		<method name="_soft_body_set_ray_pickable" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_ray_pickable]. Sets whether the soft body [param body] can be detected by ray queries used for object picking.
+			</description>
+		</method>
+		<method name="_soft_body_set_shrinking_factor" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shrinking_factor" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_shrinking_factor]. Must set the shrinking factor of the soft body [param body] to [param shrinking_factor].
+			</description>
+		</method>
+		<method name="_soft_body_set_simulation_precision" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="simulation_precision" type="int" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_simulation_precision]. Must set the simulation precision of the soft body [param body] to [param simulation_precision]. Higher values give a more accurate simulation at a higher performance cost.
+			</description>
+		</method>
+		<method name="_soft_body_set_space" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="space" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_space]. Must move the soft body [param body] into [param space], removing it from its previous space. An empty [param space] removes it from simulation.
+			</description>
+		</method>
+		<method name="_soft_body_set_state" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="state" type="int" enum="PhysicsServer3D.BodyState" />
+			<param index="2" name="variant" type="Variant" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_state]. Must set the body state [param state] (see [enum PhysicsServer3D.BodyState]) of the soft body [param body] to [param variant]. Implementations may ignore states they do not support.
+			</description>
+		</method>
+		<method name="_soft_body_set_total_mass" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="total_mass" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_total_mass]. Must set the total mass of the soft body [param body] to [param total_mass].
+			</description>
+		</method>
+		<method name="_soft_body_set_transform" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_set_transform]. Must set the global transform of the soft body [param body] to [param transform].
+			</description>
+		</method>
+		<method name="_soft_body_update_rendering_server" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="rendering_server_handler" type="PhysicsServer3DRenderingServerHandler" />
+			<description>
+				Implements [method PhysicsServer3D.soft_body_update_rendering_server]. Must write the current point positions, normals and bounding box of the soft body [param body] to its rendering mesh through the methods of [param rendering_server_handler].
+			</description>
+		</method>
+		<method name="_space_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.space_create]. Must create a new space and return the [RID] that identifies it. Areas, bodies and soft bodies are assigned to a space to be simulated together.
+			</description>
+		</method>
+		<method name="_space_get_contact_count" qualifiers="virtual required const">
+			<return type="int" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Must return the number of valid debug contact points in the array returned by [method _space_get_contacts] for [param space]. Used by [Viewport] to draw contact points when collision debugging is enabled (see [member SceneTree.debug_collisions_hint]).
+			</description>
+		</method>
+		<method name="_space_get_contacts" qualifiers="virtual required const">
+			<return type="PackedVector3Array" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Must return the debug contact points recorded for [param space], in global coordinates. Only the first [method _space_get_contact_count] entries are drawn. Used by [Viewport] to draw contact points when collision debugging is enabled (see [member SceneTree.debug_collisions_hint]).
+			</description>
+		</method>
+		<method name="_space_get_direct_state" qualifiers="virtual required">
+			<return type="PhysicsDirectSpaceState3D" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.space_get_direct_state]. Must return a [PhysicsDirectSpaceState3D] (typically a [PhysicsDirectSpaceState3DExtension]) used to run collision and intersection queries in [param space].
+			</description>
+		</method>
+		<method name="_space_get_param" qualifiers="virtual required const">
+			<return type="float" />
+			<param index="0" name="space" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.SpaceParameter" />
+			<description>
+				Implements [method PhysicsServer3D.space_get_param]. Must return the value of the space parameter [param param] (see [enum PhysicsServer3D.SpaceParameter]) of [param space].
+			</description>
+		</method>
+		<method name="_space_is_active" qualifiers="virtual required const">
+			<return type="bool" />
+			<param index="0" name="space" type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.space_is_active]. Must return [code]true[/code] if [param space] is active.
+			</description>
+		</method>
+		<method name="_space_set_active" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="space" type="RID" />
+			<param index="1" name="active" type="bool" />
+			<description>
+				Implements [method PhysicsServer3D.space_set_active]. Must mark [param space] as active or inactive according to [param active]. Only active spaces are simulated.
+			</description>
+		</method>
+		<method name="_space_set_debug_contacts" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="space" type="RID" />
+			<param index="1" name="max_contacts" type="int" />
+			<description>
+				Called by [Viewport] when collision debugging is enabled (see [member SceneTree.debug_collisions_hint]). Must make [param space] record up to [param max_contacts] contact points for [method _space_get_contacts].
+			</description>
+		</method>
+		<method name="_space_set_param" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="space" type="RID" />
+			<param index="1" name="param" type="int" enum="PhysicsServer3D.SpaceParameter" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Implements [method PhysicsServer3D.space_set_param]. Must set the space parameter [param param] (see [enum PhysicsServer3D.SpaceParameter]) of [param space] to [param value].
+			</description>
+		</method>
+		<method name="_sphere_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.sphere_shape_create]. Must create a sphere shape and return its [RID]. Its radius is set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="_step" qualifiers="virtual required">
+			<return type="void" />
+			<param index="0" name="step" type="float" />
+			<description>
+				Called by the main loop once per physics frame, right after [method _end_sync]. Must advance the simulation of all active spaces by [param step] seconds.
+			</description>
+		</method>
+		<method name="_sync" qualifiers="virtual required">
+			<return type="void" />
+			<description>
+				Called by the main loop at the start of every physics frame, before [method _flush_queries] and before nodes run their physics processing. Together with [method _end_sync], it brackets the part of the frame in which nodes read and change the server state.
+			</description>
+		</method>
+		<method name="_world_boundary_shape_create" qualifiers="virtual required">
+			<return type="RID" />
+			<description>
+				Implements [method PhysicsServer3D.world_boundary_shape_create]. Must create a world boundary shape and return its [RID]. Its plane is set afterwards with [method _shape_set_data].
+			</description>
+		</method>
+		<method name="body_test_motion_is_excluding_body" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Returns [code]true[/code] if [param body] is among the bodies excluded from the motion test currently running in [method _body_test_motion] (see [member PhysicsTestMotionParameters3D.exclude_bodies]). Only meaningful during a call to [method _body_test_motion]; returns [code]false[/code] otherwise.
+			</description>
+		</method>
+		<method name="body_test_motion_is_excluding_object" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="object" type="int" />
+			<description>
+				Returns [code]true[/code] if the object with the instance ID [param object] is among the objects excluded from the motion test currently running in [method _body_test_motion] (see [member PhysicsTestMotionParameters3D.exclude_objects]). Only meaningful during a call to [method _body_test_motion]; returns [code]false[/code] otherwise.
+			</description>
+		</method>
+	</methods>
+</class>

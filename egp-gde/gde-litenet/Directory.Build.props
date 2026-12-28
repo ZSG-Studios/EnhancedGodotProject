@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <_EgpManagedRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../.egp-data/build/managed/gde-litenet'))</_EgpManagedRoot>
+    <RestorePackagesPath Condition="'$(RestorePackagesPath)' == '' And '$(NUGET_PACKAGES)' == ''">$(_EgpManagedRoot)/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GodotProjectDir)' == '' And '$(ArtifactsPath)' == ''">
+    <ArtifactsPath>$(_EgpManagedRoot)</ArtifactsPath>
+  </PropertyGroup>
+  <!-- Release tracking (RS2008) for the analyzer in the pinned LiteEntitySystem submodule; see analyzer-releases/README.md. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'LiteEntitySystemAnalyzer'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)analyzer-releases/LiteEntitySystemAnalyzer/AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)analyzer-releases/LiteEntitySystemAnalyzer/AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

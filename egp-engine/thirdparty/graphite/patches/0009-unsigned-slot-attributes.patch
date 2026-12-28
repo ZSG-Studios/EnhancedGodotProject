@@ -1,0 +1,180 @@
+diff --git a/thirdparty/graphite/src/Slot.cpp b/thirdparty/graphite/src/Slot.cpp
+index fbe2613c4..79c789e4e 100644
+--- a/thirdparty/graphite/src/Slot.cpp
++++ b/thirdparty/graphite/src/Slot.cpp
+@@ -248,8 +248,14 @@ int Slot::getAttr(const Segment *seg, attrCode ind, uint8 subindex) const
+         c-> x ; c->setFlags(c->flags() & ~SlotCollision::COLL_KNOWN); } \
+         break; }
+ 
+-void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, int16 value, const SlotMap & map)
++void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, long long fullValue, const SlotMap & map)
+ {
++    // Signed attributes (positions, advances, shifts, offsets, user and
++    // justification values) are clamped to int16. Unsigned and bit-field
++    // attributes (attach-to, glyph IDs, classes, flags, weights) keep the low
++    // 16 bits, which is what storing through int16 into uint16 gave before.
++    const int16 value = saturate_cast<int16>(fullValue);
++    const uint16 uvalue = static_cast<uint16>(fullValue & 0xFFFF);
+     if (ind == gr_slatUserDefnV1)
+     {
+         ind = gr_slatUserDefn;
+@@ -269,7 +275,7 @@ void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, int16 value, cons
+     case gr_slatAdvY :  m_advance.y = value; break;
+     case gr_slatAttTo :
+     {
+-        const uint16 idx = uint16(value);
++        const uint16 idx = uvalue;
+         if (idx < map.size() && map[idx])
+         {
+             Slot *other = map[idx];
+@@ -308,7 +314,7 @@ void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, int16 value, cons
+     case gr_slatAttWithXOff :
+     case gr_slatAttWithYOff :   break;
+     case gr_slatAttLevel :
+-        m_attLevel = byte(value);
++        m_attLevel = static_cast<byte>(uvalue & 0xFF);
+         break;
+     case gr_slatBreak :
+         seg->charinfo(m_original)->breakWeight(value);
+@@ -316,7 +322,7 @@ void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, int16 value, cons
+     case gr_slatCompRef :   break;      // not sure what to do here
+     case gr_slatDir : break;
+     case gr_slatInsert :
+-        markInsertBefore(value? true : false);
++        markInsertBefore(uvalue != 0);
+         break;
+     case gr_slatPosX :      break; // can't set these here
+     case gr_slatPosY :      break;
+@@ -325,31 +331,31 @@ void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, int16 value, cons
+     case gr_slatMeasureSol :    break;
+     case gr_slatMeasureEol :    break;
+     case gr_slatJWidth :    just(value); break;
+-    case gr_slatSegSplit :  seg->charinfo(m_original)->addflags(value & 3); break;
++    case gr_slatSegSplit :  seg->charinfo(m_original)->addflags(static_cast<uint8>(uvalue & 3)); break;
+     case gr_slatUserDefn :  m_userAttr[subindex] = value; break;
+     case gr_slatColFlags :  {
+         SlotCollision *c = seg->collisionInfo(this);
+         if (c)
+-            c->setFlags(value);
++            c->setFlags(uvalue);
+         break; }
+     case gr_slatColLimitblx :	SLOTCOLSETCOMPLEXATTR(Rect, limit(), setLimit(Rect(Position(value, s.bl.y), s.tr)))
+     case gr_slatColLimitbly :	SLOTCOLSETCOMPLEXATTR(Rect, limit(), setLimit(Rect(Position(s.bl.x, value), s.tr)))
+     case gr_slatColLimittrx :	SLOTCOLSETCOMPLEXATTR(Rect, limit(), setLimit(Rect(s.bl, Position(value, s.tr.y))))
+     case gr_slatColLimittry :	SLOTCOLSETCOMPLEXATTR(Rect, limit(), setLimit(Rect(s.bl, Position(s.tr.x, value))))
+-    case gr_slatColMargin :		SLOTCOLSETATTR(setMargin(value))
+-    case gr_slatColMarginWt :	SLOTCOLSETATTR(setMarginWt(value))
+-    case gr_slatColExclGlyph :	SLOTCOLSETATTR(setExclGlyph(value))
++    case gr_slatColMargin :		SLOTCOLSETATTR(setMargin(uvalue))
++    case gr_slatColMarginWt :	SLOTCOLSETATTR(setMarginWt(uvalue))
++    case gr_slatColExclGlyph :	SLOTCOLSETATTR(setExclGlyph(uvalue))
+     case gr_slatColExclOffx :	SLOTCOLSETCOMPLEXATTR(Position, exclOffset(), setExclOffset(Position(value, s.y)))
+     case gr_slatColExclOffy :	SLOTCOLSETCOMPLEXATTR(Position, exclOffset(), setExclOffset(Position(s.x, value)))
+-    case gr_slatSeqClass :		SLOTCOLSETATTR(setSeqClass(value))
+-	case gr_slatSeqProxClass :	SLOTCOLSETATTR(setSeqProxClass(value))
+-    case gr_slatSeqOrder :		SLOTCOLSETATTR(setSeqOrder(value))
++    case gr_slatSeqClass :		SLOTCOLSETATTR(setSeqClass(uvalue))
++	case gr_slatSeqProxClass :	SLOTCOLSETATTR(setSeqProxClass(uvalue))
++    case gr_slatSeqOrder :		SLOTCOLSETATTR(setSeqOrder(uvalue))
+     case gr_slatSeqAboveXoff :	SLOTCOLSETATTR(setSeqAboveXoff(value))
+-    case gr_slatSeqAboveWt :	SLOTCOLSETATTR(setSeqAboveWt(value))
++    case gr_slatSeqAboveWt :	SLOTCOLSETATTR(setSeqAboveWt(uvalue))
+     case gr_slatSeqBelowXlim :	SLOTCOLSETATTR(setSeqBelowXlim(value))
+-    case gr_slatSeqBelowWt :	SLOTCOLSETATTR(setSeqBelowWt(value))
+-    case gr_slatSeqValignHt :	SLOTCOLSETATTR(setSeqValignHt(value))
+-    case gr_slatSeqValignWt :	SLOTCOLSETATTR(setSeqValignWt(value))
++    case gr_slatSeqBelowWt :	SLOTCOLSETATTR(setSeqBelowWt(uvalue))
++    case gr_slatSeqValignHt :	SLOTCOLSETATTR(setSeqValignHt(uvalue))
++    case gr_slatSeqValignWt :	SLOTCOLSETATTR(setSeqValignWt(uvalue))
+     default :
+         break;
+     }
+diff --git a/thirdparty/graphite/src/inc/Slot.h b/thirdparty/graphite/src/inc/Slot.h
+index 1c1100fb6..abba67631 100644
+--- a/thirdparty/graphite/src/inc/Slot.h
++++ b/thirdparty/graphite/src/inc/Slot.h
+@@ -89,7 +89,7 @@ public:
+     int16 *userAttrs() const { return m_userAttr; }
+     void userAttrs(int16 *p) { m_userAttr = p; }
+     void markInsertBefore(bool state) { if (!state) m_flags |= INSERTED; else m_flags &= ~INSERTED; }
+-    void setAttr(Segment* seg, attrCode ind, uint8 subindex, int16 val, const SlotMap & map);
++    void setAttr(Segment* seg, attrCode ind, uint8 subindex, long long val, const SlotMap & map);
+     int getAttr(const Segment *seg, attrCode ind, uint8 subindex) const;
+     int getJustify(const Segment *seg, int level, int subindex) const;
+     void setJustify(Segment *seg, int level, int subindex, int16 value);
+diff --git a/thirdparty/graphite/src/inc/opcodes.h b/thirdparty/graphite/src/inc/opcodes.h
+index 12ab464ee..9e2273a10 100644
+--- a/thirdparty/graphite/src/inc/opcodes.h
++++ b/thirdparty/graphite/src/inc/opcodes.h
+@@ -366,7 +366,7 @@ STARTOP(attr_set)
+     declare_params(1);
+     const attrCode      slat = attrCode(uint8(*param));
+     const          int  val  = pop();
+-    is->setAttr(&seg, slat, 0, saturate_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, 0, val, smap);
+ ENDOP
+ 
+ STARTOP(attr_add)
+@@ -379,7 +379,7 @@ STARTOP(attr_add)
+         flags |= POSITIONED;
+     }
+     const int res = is->getAttr(&seg, slat, 0);
+-    is->setAttr(&seg, slat, 0, saturate_cast<int16>(static_cast<long long>(val) + res), smap);
++    is->setAttr(&seg, slat, 0, static_cast<long long>(val) + res, smap);
+ ENDOP
+ 
+ STARTOP(attr_sub)
+@@ -392,7 +392,7 @@ STARTOP(attr_sub)
+         flags |= POSITIONED;
+     }
+     const int res = is->getAttr(&seg, slat, 0);
+-    is->setAttr(&seg, slat, 0, saturate_cast<int16>(static_cast<long long>(res) - val), smap);
++    is->setAttr(&seg, slat, 0, static_cast<long long>(res) - val, smap);
+ ENDOP
+ 
+ STARTOP(attr_set_slot)
+@@ -400,7 +400,7 @@ STARTOP(attr_set_slot)
+     const attrCode  slat   = attrCode(uint8(*param));
+     const int       offset = int(map - smap.begin())*int(slat == gr_slatAttTo);
+     const int       val    = pop()  + offset;
+-    is->setAttr(&seg, slat, static_cast<uint8>(offset), saturate_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, static_cast<uint8>(offset), val, smap);
+ ENDOP
+ 
+ STARTOP(iattr_set_slot)
+@@ -408,7 +408,7 @@ STARTOP(iattr_set_slot)
+     const attrCode  slat = attrCode(uint8(param[0]));
+     const uint8     idx  = uint8(param[1]);
+     const int       val  = int(pop()  + (map - smap.begin())*int(slat == gr_slatAttTo));
+-    is->setAttr(&seg, slat, idx, saturate_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, idx, val, smap);
+ ENDOP
+ 
+ STARTOP(push_slot_attr)
+@@ -525,7 +525,7 @@ STARTOP(iattr_set)
+     const attrCode      slat = attrCode(uint8(param[0]));
+     const uint8         idx  = uint8(param[1]);
+     const          int  val  = pop();
+-    is->setAttr(&seg, slat, idx, saturate_cast<int16>(val), smap);
++    is->setAttr(&seg, slat, idx, val, smap);
+ ENDOP
+ 
+ STARTOP(iattr_add)
+@@ -539,7 +539,7 @@ STARTOP(iattr_add)
+         flags |= POSITIONED;
+     }
+     const int res = is->getAttr(&seg, slat, idx);
+-    is->setAttr(&seg, slat, idx, saturate_cast<int16>(static_cast<long long>(val) + res), smap);
++    is->setAttr(&seg, slat, idx, static_cast<long long>(val) + res, smap);
+ ENDOP
+ 
+ STARTOP(iattr_sub)
+@@ -553,7 +553,7 @@ STARTOP(iattr_sub)
+         flags |= POSITIONED;
+     }
+     const int res = is->getAttr(&seg, slat, idx);
+-    is->setAttr(&seg, slat, idx, saturate_cast<int16>(static_cast<long long>(res) - val), smap);
++    is->setAttr(&seg, slat, idx, static_cast<long long>(res) - val, smap);
+ ENDOP
+ 
+ STARTOP(push_proc_state)

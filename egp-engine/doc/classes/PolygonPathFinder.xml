@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PolygonPathFinder" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Finds paths inside a 2D polygon area made of points and edges.
+	</brief_description>
+	<description>
+		A resource that finds the shortest path between two positions inside a polygonal area, without crossing its edges. The area is defined with [method setup] by a list of vertices and the edges connecting them; the edges may describe several outlines, for example an outer boundary with holes.
+		During setup, every pair of vertices whose connecting segment stays inside the area without crossing an edge is linked into a visibility graph. [method find_path] then searches that graph with A*. Per-vertex penalties set with [method set_point_penalty] make the search avoid specific vertices.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="find_path">
+			<return type="PackedVector2Array" />
+			<param index="0" name="from" type="Vector2" />
+			<param index="1" name="to" type="Vector2" />
+			<description>
+				Returns the shortest path from [param from] to [param to] that stays inside the polygon area, as a list of positions that starts at [param from] and ends at [param to]. If [param from] or [param to] lies outside the area, it is first replaced by the closest point on the polygon's edges, and the path starts or ends there instead. If the two positions can see each other, the path only contains those two positions.
+				Returns an empty array if no path connects the two positions.
+			</description>
+		</method>
+		<method name="get_bounds" qualifiers="const">
+			<return type="Rect2" />
+			<description>
+				Returns the axis-aligned bounding rectangle of the points passed to [method setup].
+			</description>
+		</method>
+		<method name="get_closest_point" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="point" type="Vector2" />
+			<description>
+				Returns the position on the polygon's edges that is closest to [param point]. Returns [code]Vector2(0, 0)[/code] and prints an error if no edges were set up.
+			</description>
+		</method>
+		<method name="get_intersections" qualifiers="const">
+			<return type="PackedVector2Array" />
+			<param index="0" name="from" type="Vector2" />
+			<param index="1" name="to" type="Vector2" />
+			<description>
+				Returns the positions where the segment from [param from] to [param to] crosses the polygon's edges. The positions are not sorted by distance along the segment.
+			</description>
+		</method>
+		<method name="get_point_penalty" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="idx" type="int" />
+			<description>
+				Returns the penalty of the point at index [param idx], as set with [method set_point_penalty]. Returns [code]0.0[/code] and prints an error if [param idx] is out of bounds.
+			</description>
+		</method>
+		<method name="is_point_inside" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="point" type="Vector2" />
+			<description>
+				Returns [code]true[/code] if [param point] falls inside the polygon area.
+				[codeblock lang=csharp]
+				var polygonPathFinder = new PolygonPathFinder();
+				Vector2[] points =
+				[
+					new Vector2(0.0f, 0.0f),
+					new Vector2(1.0f, 0.0f),
+					new Vector2(0.0f, 1.0f)
+				];
+				int[] connections = [0, 1, 1, 2, 2, 0];
+				polygonPathFinder.Setup(points, connections);
+				GD.Print(polygonPathFinder.IsPointInside(new Vector2(0.2f, 0.2f))); // Prints True
+				GD.Print(polygonPathFinder.IsPointInside(new Vector2(1.0f, 1.0f))); // Prints False
+				[/codeblock]
+			</description>
+		</method>
+		<method name="set_point_penalty">
+			<return type="void" />
+			<param index="0" name="idx" type="int" />
+			<param index="1" name="penalty" type="float" />
+			<description>
+				Sets the penalty of the point at index [param idx] (an index into the points passed to [method setup]). The penalty is added to the cost of that point when [method find_path] chooses which point to expand next, so higher values make paths through it less likely. Penalties default to [code]0.0[/code] and are reset by [method setup].
+			</description>
+		</method>
+		<method name="setup">
+			<return type="void" />
+			<param index="0" name="points" type="PackedVector2Array" />
+			<param index="1" name="connections" type="PackedInt32Array" />
+			<description>
+				Sets up [PolygonPathFinder] with an array of points that define the vertices of the polygon, and an array of indices that determine the edges of the polygon.
+				The length of [param connections] must be even, returns an error if odd.
+				[codeblock lang=csharp]
+				var polygonPathFinder = new PolygonPathFinder();
+				Vector2[] points =
+				[
+					new Vector2(0.0f, 0.0f),
+					new Vector2(1.0f, 0.0f),
+					new Vector2(0.0f, 1.0f)
+				];
+				int[] connections = [0, 1, 1, 2, 2, 0];
+				polygonPathFinder.Setup(points, connections);
+				[/codeblock]
+			</description>
+		</method>
+	</methods>
+</class>

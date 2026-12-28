@@ -1,0 +1,52 @@
+diff --git a/thirdparty/re-spirv/re-spirv.cpp b/thirdparty/re-spirv/re-spirv.cpp
+index 787c5e08c..07c1ae1d3 100644
+--- a/thirdparty/re-spirv/re-spirv.cpp
++++ b/thirdparty/re-spirv/re-spirv.cpp
+@@ -735,8 +735,9 @@ namespace respv {
+         if (pRelativeWordIndex == pOperandWordSkip) {
+             if (pOperandWordSkipString) {
+                 const char *operandString = reinterpret_cast<const char *>(&pSpirvWords[pWordIndex + rOperandWordIndex]);
+-                uint32_t stringLengthInWords = (strlen(operandString) + sizeof(uint32_t)) / sizeof(uint32_t);
+-                rOperandWordIndex += stringLengthInWords;
++                const size_t stringLengthInWords = (strlen(operandString) + sizeof(uint32_t)) / sizeof(uint32_t);
++                assert((stringLengthInWords <= (UINT32_MAX - rOperandWordIndex)) && "The string operand must not extend past the 32-bit word index range.");
++                rOperandWordIndex += static_cast<uint32_t>(stringLengthInWords);
+             }
+             else {
+                 rOperandWordIndex++;
+@@ -2378,7 +2379,7 @@ namespace respv {
+                 // When a function is deleted, we just delete any instructions we can find until finding the function end.
+                 if (opCode == SpvOpFunction) {
+                     bool foundFunctionEnd = false;
+-                    uint32_t instructionCount = rContext.shader.instructions.size();
++                    const size_t instructionCount = rContext.shader.instructions.size();
+                     for (uint32_t i = instructionIndex; (i < instructionCount) && !foundFunctionEnd; i++) {
+                         wordIndex = rContext.shader.instructions[i].wordIndex;
+                         if (optimizedWords[wordIndex] == UINT32_MAX) {
+@@ -2739,7 +2740,7 @@ namespace respv {
+             // reduce their degrees as well.
+             if (rContext.instructionInDegrees[instructionIndex] == 0) {
+                 bool foundTerminator = false;
+-                uint32_t instructionCount = rContext.shader.instructions.size();
++                const size_t instructionCount = rContext.shader.instructions.size();
+                 for (uint32_t i = instructionIndex; (i < instructionCount) && !foundTerminator; i++) {
+                     uint32_t wordIndex = rContext.shader.instructions[i].wordIndex;
+                     if (optimizedWords[wordIndex] == UINT32_MAX) {
+@@ -2931,7 +2932,7 @@ namespace respv {
+         uint32_t wordIndex = rContext.shader.instructions[pInstructionIndex].wordIndex;
+         uint32_t wordCount = (optimizedWords[wordIndex] >> 16U) & 0xFFFFU;
+         uint32_t newWordCount = 3;
+-        uint32_t instructionCount = rContext.shader.instructions.size();
++        const size_t instructionCount = rContext.shader.instructions.size();
+         for (uint32_t i = 3; i < wordCount; i += 2) {
+             uint32_t labelId = optimizedWords[wordIndex + i + 1];
+             uint32_t labelInstructionIndex = rContext.shader.results[labelId].instructionIndex;
+@@ -3315,7 +3316,7 @@ namespace respv {
+     static bool optimizerCompactData(OptimizerContext &rContext) {
+         uint32_t *optimizedWords = reinterpret_cast<uint32_t *>(rContext.optimizedData.data());
+         uint32_t optimizedWordCount = 0;
+-        uint32_t instructionCount = rContext.shader.instructions.size();
++        const size_t instructionCount = rContext.shader.instructions.size();
+ 
+         // Copy the header.
+         const uint32_t startingWordIndex = 5;

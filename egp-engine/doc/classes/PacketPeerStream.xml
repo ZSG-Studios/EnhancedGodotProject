@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PacketPeerStream" inherits="PacketPeer" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Wrapper to use a PacketPeer over a StreamPeer.
+	</brief_description>
+	<description>
+		PacketStreamPeer provides a wrapper for working using packets over a stream. This allows for using packet based code with StreamPeers. PacketPeerStream implements a custom protocol over the StreamPeer, so the user should not read or write to the wrapped StreamPeer directly.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="input_buffer_max_size" type="int" setter="set_input_buffer_max_size" getter="get_input_buffer_max_size" default="65532">
+			The size, in bytes, of the buffer that holds data received from [member stream_peer] until it is read as packets. This limits the size of a single received packet. The value is rounded up so that it plus the 4-byte packet length header is a power of two. It cannot be changed while received data is still buffered.
+		</member>
+		<member name="output_buffer_max_size" type="int" setter="set_output_buffer_max_size" getter="get_output_buffer_max_size" default="65532">
+			The maximum size, in bytes, of a single packet that can be sent. [method PacketPeer.put_packet] fails with [constant ERR_INVALID_PARAMETER] for larger packets. The value is rounded up so that it plus the 4-byte packet length header is a power of two.
+		</member>
+		<member name="stream_peer" type="StreamPeer" setter="set_stream_peer" getter="get_stream_peer">
+			The wrapped [StreamPeer] object.
+		</member>
+	</members>
+</class>

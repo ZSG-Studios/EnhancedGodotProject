@@ -1,0 +1,81 @@
+diff --git a/thirdparty/libpng/pngread.c b/thirdparty/libpng/pngread.c
+index d219d13..9ba38c8 100644
+--- a/thirdparty/libpng/pngread.c
++++ b/thirdparty/libpng/pngread.c
+@@ -1388,7 +1388,16 @@ png_image_begin_read_from_file(png_imagep image, const char *file_name)
+          }
+ 
+          else
++         {
++#ifdef _MSC_VER
++            char message[64]; /* the size of png_image::message */
++
++            strerror_s(message, sizeof message, errno);
++            return png_image_error(image, message);
++#else
+             return png_image_error(image, strerror(errno));
++#endif
++         }
+       }
+ 
+       else
+diff --git a/thirdparty/libpng/pngwrite.c b/thirdparty/libpng/pngwrite.c
+index 3e29bc2..80acd12 100644
+--- a/thirdparty/libpng/pngwrite.c
++++ b/thirdparty/libpng/pngwrite.c
+@@ -520,12 +520,21 @@ png_convert_from_struct_tm(png_timep ptime, const struct tm * ttime)
+ void PNGAPI
+ png_convert_from_time_t(png_timep ptime, time_t ttime)
+ {
++#ifdef _MSC_VER
++   struct tm tm_value;
++   struct tm *tbuf = &tm_value;
++#else
+    struct tm *tbuf;
++#endif
+ 
+    png_debug(1, "in png_convert_from_time_t");
+ 
++#ifdef _MSC_VER
++   if (gmtime_s(tbuf, &ttime) != 0)
++#else
+    tbuf = gmtime(&ttime);
+    if (tbuf == NULL)
++#endif
+    {
+       /* TODO: add a safe function which takes a png_ptr argument and raises
+        * a png_error if the ttime argument is invalid and the call to gmtime
+@@ -2430,7 +2439,16 @@ png_image_write_to_file(png_imagep image, const char *file_name,
+                /* The image has already been cleaned up; this is just used to
+                 * set the error (because the original write succeeded).
+                 */
++#ifdef _MSC_VER
++               {
++                  char message[64]; /* the size of png_image::message */
++
++                  strerror_s(message, sizeof message, error);
++                  return png_image_error(image, message);
++               }
++#else
+                return png_image_error(image, strerror(error));
++#endif
+             }
+ 
+             else
+@@ -2443,7 +2461,16 @@ png_image_write_to_file(png_imagep image, const char *file_name,
+          }
+ 
+          else
++         {
++#ifdef _MSC_VER
++            char message[64]; /* the size of png_image::message */
++
++            strerror_s(message, sizeof message, errno);
++            return png_image_error(image, message);
++#else
+             return png_image_error(image, strerror(errno));
++#endif
++         }
+       }
+ 
+       else

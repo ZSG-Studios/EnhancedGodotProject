@@ -1,0 +1,30 @@
+diff --git a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
+index 7a0898a41..015e05b44 100644
+--- a/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
++++ b/thirdparty/msdfgen/core/MSDFErrorCorrection.cpp
+@@ -63,8 +63,8 @@ public:
+                 Vector2 tVector = t*direction;
+                 float oldMSD[N], newMSD[3];
+                 // Compute the color that would be currently interpolated at the artifact candidate's position.
+-                Point2 sdfCoord = parent->sdfCoord+tVector;
+-                interpolate(oldMSD, parent->sdf, sdfCoord);
++                Point2 candidateCoord = parent->sdfCoord+tVector;
++                interpolate(oldMSD, parent->sdf, candidateCoord);
+                 // Compute the color that would be interpolated at the artifact candidate's position if error correction was applied on the current texel.
+                 double aWeight = (1-fabs(tVector.x))*(1-fabs(tVector.y));
+                 float aPSD = median(parent->msd[0], parent->msd[1], parent->msd[2]);
+diff --git a/thirdparty/msdfgen/core/Scanline.cpp b/thirdparty/msdfgen/core/Scanline.cpp
+index be0325102..49306340a 100644
+--- a/thirdparty/msdfgen/core/Scanline.cpp
++++ b/thirdparty/msdfgen/core/Scanline.cpp
+@@ -81,8 +81,8 @@ void Scanline::setIntersections(const std::vector<Intersection> &intersections_)
+ }
+ 
+ #ifdef MSDFGEN_USE_CPP11
+-void Scanline::setIntersections(std::vector<Intersection> &&intersections) {
+-    this->intersections = (std::vector<Intersection> &&) intersections;
++void Scanline::setIntersections(std::vector<Intersection> &&intersections_) {
++    this->intersections = (std::vector<Intersection> &&) intersections_;
+     preprocess();
+ }
+ #endif

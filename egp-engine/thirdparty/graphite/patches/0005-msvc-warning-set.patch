@@ -1,0 +1,765 @@
+diff --git a/thirdparty/graphite/src/Code.cpp b/thirdparty/graphite/src/Code.cpp
+index 4a53ae871..d70d3c080 100644
+--- a/thirdparty/graphite/src/Code.cpp
++++ b/thirdparty/graphite/src/Code.cpp
+@@ -713,14 +713,14 @@ inline
+ void Machine::Code::decoder::set_ref(int index) throw() {
+     if (index + _slotref < 0 || index + _slotref >= NUMCONTEXTS) return;
+     _contexts[index + _slotref].flags.referenced = true;
+-    if (index + _slotref > _max_ref) _max_ref = index + _slotref;
++    if (index + _slotref > _max_ref) _max_ref = static_cast<byte>(index + _slotref);
+ }
+ 
+ 
+ inline
+ void Machine::Code::decoder::set_noref(int index) throw() {
+     if (index + _slotref < 0 || index + _slotref >= NUMCONTEXTS) return;
+-    if (index + _slotref > _max_ref) _max_ref = index + _slotref;
++    if (index + _slotref > _max_ref) _max_ref = static_cast<byte>(index + _slotref);
+ }
+ 
+ 
+@@ -728,7 +728,7 @@ inline
+ void Machine::Code::decoder::set_changed(int index) throw() {
+     if (index + _slotref < 0 || index + _slotref >= NUMCONTEXTS) return;
+     _contexts[index + _slotref].flags.changed= true;
+-    if (index + _slotref > _max_ref) _max_ref = index + _slotref;
++    if (index + _slotref > _max_ref) _max_ref = static_cast<byte>(index + _slotref);
+ }
+ 
+ 
+diff --git a/thirdparty/graphite/src/Collider.cpp b/thirdparty/graphite/src/Collider.cpp
+index 0cd64df06..3ba0b2469 100644
+--- a/thirdparty/graphite/src/Collider.cpp
++++ b/thirdparty/graphite/src/Collider.cpp
+@@ -461,7 +461,7 @@ bool ShiftCollider::mergeSlot(Segment *seg, Slot *slot, const SlotCollision *csl
+             if (numsub > 0)
+             {
+                 bool anyhits = false;
+-                for (int j = 0; j < numsub; ++j)
++                for (uint8 j = 0; j < numsub; ++j)
+                 {
+                     const BBox &sbb = gc.getSubBoundingBBox(gid, j);
+                     const SlantBox &ssb = gc.getSubBoundingSlantBox(gid, j);
+@@ -748,7 +748,7 @@ static float get_edge(Segment *seg, const Slot *s, const Position &shift, float
+ 
+     if (numsub > 0)
+     {
+-        for (int i = 0; i < numsub; ++i)
++        for (uint8 i = 0; i < numsub; ++i)
+         {
+             const BBox &sbb = gc.getSubBoundingBBox(gid, i);
+             const SlantBox &ssb = gc.getSubBoundingSlantBox(gid, i);
+@@ -979,7 +979,7 @@ bool KernCollider::mergeSlot(Segment *seg, Slot *slot, const Position &currShift
+ 
+ 
+ // Return the amount to kern by.
+-Position KernCollider::resolve(GR_MAYBE_UNUSED Segment *seg, GR_MAYBE_UNUSED Slot *slot,
++Position KernCollider::resolve(GR_MAYBE_UNUSED Segment *seg, Slot * /*slot*/,
+         int dir, GR_MAYBE_UNUSED json * const dbgout)
+ {
+     float resultNeeded = (1 - 2 * (dir & 1)) * _mingap;
+diff --git a/thirdparty/graphite/src/Face.cpp b/thirdparty/graphite/src/Face.cpp
+index 6a2769d87..0c1cbcffd 100644
+--- a/thirdparty/graphite/src/Face.cpp
++++ b/thirdparty/graphite/src/Face.cpp
+@@ -186,7 +186,7 @@ bool Face::runGraphite(Segment *seg, const Silf *aSilf) const
+     return res;
+ }
+ 
+-void Face::setLogger(FILE * log_file GR_MAYBE_UNUSED)
++void Face::setLogger(GR_MAYBE_UNUSED FILE * log_file)
+ {
+ #if !defined GRAPHITE2_NTRACING
+     delete m_logger;
+@@ -219,7 +219,7 @@ int32 Face::getGlyphMetric(uint16 gid, uint8 metric) const
+     }
+ }
+ 
+-void Face::takeFileFace(FileFace* pFileFace GR_MAYBE_UNUSED/*takes ownership*/)
++void Face::takeFileFace(GR_MAYBE_UNUSED FileFace* pFileFace/*takes ownership*/)
+ {
+ #ifndef GRAPHITE2_NFILEFACE
+     if (m_pFileFace==pFileFace)
+diff --git a/thirdparty/graphite/src/FeatureMap.cpp b/thirdparty/graphite/src/FeatureMap.cpp
+index 11c08eb81..7563694ed 100644
+--- a/thirdparty/graphite/src/FeatureMap.cpp
++++ b/thirdparty/graphite/src/FeatureMap.cpp
+@@ -59,7 +59,7 @@ FeatureRef::FeatureRef(const Face & face,
+   m_numSet(num_set),
+   m_flags(flags)
+ {
+-    const uint8 need_bits = bit_set_count(m_mask);
++    const uint8 need_bits = static_cast<uint8>(bit_set_count(m_mask));    // at most 32
+     m_index = static_cast<uint16>((bits_offset + need_bits) / SIZEOF_CHUNK);  // at most 2048
+     if (m_index > bits_offset / SIZEOF_CHUNK)
+         bits_offset = m_index*SIZEOF_CHUNK;
+diff --git a/thirdparty/graphite/src/GlyphCache.cpp b/thirdparty/graphite/src/GlyphCache.cpp
+index 30479bdc4..104752260 100644
+--- a/thirdparty/graphite/src/GlyphCache.cpp
++++ b/thirdparty/graphite/src/GlyphCache.cpp
+@@ -307,7 +307,8 @@ GlyphCache::Loader::operator bool () const throw()
+ inline
+ unsigned short int GlyphCache::Loader::units_per_em() const throw()
+ {
+-    return _head ? TtfUtil::DesignUnits(_head) : 0;
++    if (!_head) return 0;
++    return TtfUtil::DesignUnits(_head);
+ }
+ 
+ inline
+@@ -454,7 +455,7 @@ GlyphBox * GlyphCache::Loader::read_box(uint16 gid, GlyphBox *curr, const GlyphF
+ 
+     const byte * p = m_pGlat + glocs;
+     uint16 bmap = be::read<uint16>(p);
+-    int num = bit_set_count((uint32)bmap);
++    const uint8 num = static_cast<uint8>(bit_set_count((uint32)bmap));    // at most 16
+ 
+     Rect bbox = glyph.theBBox();
+     Rect diamax(Position(bbox.bl.x + bbox.bl.y, bbox.bl.x - bbox.tr.y),
+diff --git a/thirdparty/graphite/src/Justifier.cpp b/thirdparty/graphite/src/Justifier.cpp
+index 0bb18225b..9ed25c897 100644
+--- a/thirdparty/graphite/src/Justifier.cpp
++++ b/thirdparty/graphite/src/Justifier.cpp
+@@ -152,7 +152,7 @@ float Segment::justify(Slot *pSlot, const Font *font, float width, GR_MAYBE_UNUS
+                     if (i == 0)
+                         s->just(s->just() + actual);
+                     else
+-                        s->setJustify(this, i, 4, actual);
++                        s->setJustify(this, i, 4, static_cast<int16>(actual));
+                 }
+             }
+             currWidth += diff - error;
+diff --git a/thirdparty/graphite/src/Pass.cpp b/thirdparty/graphite/src/Pass.cpp
+index 986fed83b..82bb1e21a 100644
+--- a/thirdparty/graphite/src/Pass.cpp
++++ b/thirdparty/graphite/src/Pass.cpp
+@@ -68,7 +68,7 @@ Pass::~Pass()
+ }
+ 
+ bool Pass::readPass(const byte * const pass_start, size_t pass_length, size_t subtable_base,
+-        GR_MAYBE_UNUSED Face & face, passtype pt, GR_MAYBE_UNUSED uint32 version, Error &e)
++        GR_MAYBE_UNUSED Face & face, passtype pt, uint32 /*version*/, Error &e)
+ {
+     const byte * p              = pass_start,
+                * const pass_end = p + pass_length;
+@@ -1005,7 +1005,7 @@ bool Pass::resolveCollisions(Segment *seg, Slot *slotFix, Slot *start,
+     return true;
+ }
+ 
+-float Pass::resolveKern(Segment *seg, Slot *slotFix, GR_MAYBE_UNUSED Slot *start, int dir,
++float Pass::resolveKern(Segment *seg, Slot *slotFix, Slot * /*start*/, int dir,
+     float &ymin, float &ymax, json *const dbgout) const
+ {
+     Slot *nbor; // neighboring slot
+diff --git a/thirdparty/graphite/src/Segment.cpp b/thirdparty/graphite/src/Segment.cpp
+index c0ded7e15..fc005ad50 100644
+--- a/thirdparty/graphite/src/Segment.cpp
++++ b/thirdparty/graphite/src/Segment.cpp
+@@ -32,7 +32,7 @@ Segment::Segment(size_t numchars, const Face* face, uint32 script, int textDir)
+   m_numGlyphs(numchars),
+   m_numCharinfo(numchars),
+   m_defaultOriginal(0),
+-  m_dir(textDir),
++  m_dir(static_cast<int8>(textDir)),     // gr_bidirtl flags, bits 0-2
+   m_flags(((m_silf->flags() & 0x20) != 0) << 1),
+   m_passBits(m_silf->aPassBits() ? 0xFFFFFFFFu : 0u)
+ {
+@@ -52,7 +52,7 @@ Segment::~Segment()
+     free(m_collisions);
+ }
+ 
+-void Segment::appendSlot(int id, int cid, int gid, int iFeats, size_t coffset)
++void Segment::appendSlot(int id, int cid, uint16 gid, int iFeats, size_t coffset)
+ {
+     Slot *aSlot = newSlot();
+ 
+diff --git a/thirdparty/graphite/src/Slot.cpp b/thirdparty/graphite/src/Slot.cpp
+index a041b8802..fbe2613c4 100644
+--- a/thirdparty/graphite/src/Slot.cpp
++++ b/thirdparty/graphite/src/Slot.cpp
+@@ -355,7 +355,7 @@ void Slot::setAttr(Segment *seg, attrCode ind, uint8 subindex, int16 value, cons
+     }
+ }
+ 
+-int Slot::getJustify(const Segment *seg, uint8 level, uint8 subindex) const
++int Slot::getJustify(const Segment *seg, int level, int subindex) const
+ {
+     if (level && level >= seg->silf()->numJustLevels()) return 0;
+ 
+@@ -375,7 +375,7 @@ int Slot::getJustify(const Segment *seg, uint8 level, uint8 subindex) const
+     }
+ }
+ 
+-void Slot::setJustify(Segment *seg, uint8 level, uint8 subindex, int16 value)
++void Slot::setJustify(Segment *seg, int level, int subindex, int16 value)
+ {
+     if (level && level >= seg->silf()->numJustLevels()) return;
+     if (!m_justs)
+diff --git a/thirdparty/graphite/src/TtfUtil.cpp b/thirdparty/graphite/src/TtfUtil.cpp
+index 47940112e..2ecd8cce9 100644
+--- a/thirdparty/graphite/src/TtfUtil.cpp
++++ b/thirdparty/graphite/src/TtfUtil.cpp
+@@ -397,7 +397,7 @@ size_t LocaGlyphCount(size_t lLocaSize, const void * pHead) //throw(std::domain_
+ /*----------------------------------------------------------------------------------------------
+     Return the design units the font is designed with
+ ----------------------------------------------------------------------------------------------*/
+-int DesignUnits(const void * pHead)
++unsigned short DesignUnits(const void * pHead)
+ {
+     const Sfnt::FontHeader * pTable =
+             reinterpret_cast<const Sfnt::FontHeader *>(pHead);
+@@ -935,8 +935,8 @@ gid16 CmapSubtable4Lookup(const void * pCmapSubtabel4, unsigned int nUnicodeId,
+     uint16 nSeg = be::swap(pTable->seg_count_x2) >> 1;
+ 
+     uint16 n;
+-    const uint16 * pLeft, * pMid;
+-    uint16 cMid, chStart, chEnd;
++    const uint16 * pLeft, * pMid = nullptr;
++    uint16 cMid, chStart, chEnd = 0;
+ 
+     if (rangeKey)
+     {
+@@ -1191,7 +1191,7 @@ size_t LocaLookup(gid16 nGlyphId,
+         const void * pHead) // throw (std::out_of_range)
+ {
+     const Sfnt::FontHeader * pTable = reinterpret_cast<const Sfnt::FontHeader *>(pHead);
+-    size_t res = -2;
++    size_t res = static_cast<size_t>(-2);
+ 
+     // CheckTable verifies the index_to_loc_format is valid
+     if (be::swap(pTable->index_to_loc_format) == Sfnt::FontHeader::ShortIndexLocFormat)
+@@ -1201,7 +1201,7 @@ size_t LocaLookup(gid16 nGlyphId,
+             const uint16 * pShortTable = reinterpret_cast<const uint16 *>(pLoca);
+             res = be::peek<uint16>(pShortTable + nGlyphId) << 1;
+             if (res == static_cast<size_t>(be::peek<uint16>(pShortTable + nGlyphId + 1) << 1))
+-                return -1;
++                return static_cast<size_t>(-1);
+         }
+     }
+     else if (be::swap(pTable->index_to_loc_format) == Sfnt::FontHeader::LongIndexLocFormat)
+@@ -1211,7 +1211,7 @@ size_t LocaLookup(gid16 nGlyphId,
+             const uint32 * pLongTable = reinterpret_cast<const uint32 *>(pLoca);
+             res = be::peek<uint32>(pLongTable + nGlyphId);
+             if (res == static_cast<size_t>(be::peek<uint32>(pLongTable + nGlyphId + 1)))
+-                return -1;
++                return static_cast<size_t>(-1);
+         }
+     }
+ 
+diff --git a/thirdparty/graphite/src/call_machine.cpp b/thirdparty/graphite/src/call_machine.cpp
+index 7d9d1ef31..520e28e48 100644
+--- a/thirdparty/graphite/src/call_machine.cpp
++++ b/thirdparty/graphite/src/call_machine.cpp
+@@ -17,14 +17,11 @@
+ #include "inc/Slot.h"
+ #include "inc/Rule.h"
+ 
+-// Disable the unused parameter warning as th compiler is mistaken since dp
+-// is always updated (even if by 0) on every opcode.
+-#ifdef __GNUC__
+-#pragma GCC diagnostic ignored "-Wunused-parameter"
+-#endif
+-
+-#define registers           const byte * & dp, vm::Machine::stack_t * & sp, \
+-                            vm::Machine::stack_t * const sb, regbank & reg
++// Every opcode has this signature, but not every opcode reads the data bytes
++// (dp), the stack base (sb, not read by opcodes that end in EXITOP) or the
++// register bank (reg).
++#define registers           [[maybe_unused]] const byte * & dp, vm::Machine::stack_t * & sp, \
++                            [[maybe_unused]] vm::Machine::stack_t * const sb, [[maybe_unused]] regbank & reg
+ 
+ // These are required by opcodes.h and should not be changed
+ #define STARTOP(name)       bool name(registers) REGPARM(4);\
+@@ -33,6 +30,9 @@
+                             }
+ 
+ #define EXIT(status)        { push(status); return false; }
++// Ends an opcode whose last statement leaves the machine (in place of EXIT and ENDOP)
++#define EXITOP(status)          push(status); return false; \
++                            }
+ 
+ // This is required by opcode_table.h
+ #define do_(name)           instr(name)
+@@ -52,7 +52,8 @@ struct regbank  {
+     Machine::status_t & status;
+ };
+ 
+-typedef bool        (* ip_t)(registers);
++typedef bool        (* ip_t)(const byte * &, vm::Machine::stack_t * &,
++                             vm::Machine::stack_t * const, regbank &);
+ 
+ // Pull in the opcode definitions
+ // We pull these into a private namespace so these otherwise common names dont
+diff --git a/thirdparty/graphite/src/direct_machine.cpp b/thirdparty/graphite/src/direct_machine.cpp
+index e3a28fa53..588dd1f70 100644
+--- a/thirdparty/graphite/src/direct_machine.cpp
++++ b/thirdparty/graphite/src/direct_machine.cpp
+@@ -24,6 +24,8 @@
+ #define STARTOP(name)           name: {
+ #define ENDOP                   }; goto *((sp - sb)/Machine::STACK_MAX ? &&end : *++ip);
+ #define EXIT(status)            { push(status); goto end; }
++// Ends an opcode whose last statement leaves the machine (in place of EXIT and ENDOP)
++#define EXITOP(status)          push(status); goto end; }
+ 
+ #define do_(name)               &&name
+ 
+diff --git a/thirdparty/graphite/src/gr_face.cpp b/thirdparty/graphite/src/gr_face.cpp
+index 6e8003611..5ff058506 100644
+--- a/thirdparty/graphite/src/gr_face.cpp
++++ b/thirdparty/graphite/src/gr_face.cpp
+@@ -140,8 +140,8 @@ const gr_feature_ref* gr_face_find_fref(const gr_face* pFace, gr_uint32 featId)
+ unsigned short gr_face_n_fref(const gr_face* pFace)
+ {
+     assert(pFace);
+-    int res = 0;
+-    for (int i = 0; i < pFace->numFeatures(); ++i)
++    unsigned short res = 0;
++    for (uint16 i = 0; i < pFace->numFeatures(); ++i)
+         if (!(pFace->feature(i)->getFlags() & FeatureRef::HIDDEN))
+             ++res;
+     return res;
+@@ -151,7 +151,7 @@ const gr_feature_ref* gr_face_fref(const gr_face* pFace, gr_uint16 i) //When fin
+ {
+     assert(pFace);
+     int count = 0;
+-    for (int j = 0; j < pFace->numFeatures(); ++j)
++    for (uint16 j = 0; j < pFace->numFeatures(); ++j)
+     {
+         const FeatureRef* pRef = pFace->feature(j);
+         if (!(pRef->getFlags() & FeatureRef::HIDDEN))
+diff --git a/thirdparty/graphite/src/gr_features.cpp b/thirdparty/graphite/src/gr_features.cpp
+index 67208f14e..ed63ef28d 100644
+--- a/thirdparty/graphite/src/gr_features.cpp
++++ b/thirdparty/graphite/src/gr_features.cpp
+@@ -16,7 +16,7 @@ gr_uint16 gr_fref_feature_value(const gr_feature_ref* pfeatureref, const gr_feat
+ {
+     if (!pfeatureref || !feats) return 0;
+ 
+-    return pfeatureref->getFeatureVal(*feats);
++    return static_cast<gr_uint16>(pfeatureref->getFeatureVal(*feats));   // feature values are set from 16-bit values
+ }
+ 
+ 
+diff --git a/thirdparty/graphite/src/gr_slot.cpp b/thirdparty/graphite/src/gr_slot.cpp
+index a6adefec6..198d5d122 100644
+--- a/thirdparty/graphite/src/gr_slot.cpp
++++ b/thirdparty/graphite/src/gr_slot.cpp
+@@ -72,7 +72,7 @@ float gr_slot_advance_X(const gr_slot* p/*not NULL*/, const gr_face *face, const
+     if (font)
+     {
+         scale = font->scale();
+-        int gid = p->glyph();
++        gr_uint16 gid = p->glyph();
+         if (face && font->isHinted() && gid < face->glyphs().numGlyphs())
+             res = (res - face->glyphs().glyph(gid)->theAdvance().x) * scale + font->advance(gid);
+         else
+@@ -81,7 +81,7 @@ float gr_slot_advance_X(const gr_slot* p/*not NULL*/, const gr_face *face, const
+     return res;
+ }
+ 
+-float gr_slot_advance_Y(const gr_slot *p/*not NULL*/, GR_MAYBE_UNUSED const gr_face *face, const gr_font *font)
++float gr_slot_advance_Y(const gr_slot *p/*not NULL*/, const gr_face * /*face*/, const gr_font *font)
+ {
+     assert(p);
+     float res = p->advancePos().y;
+diff --git a/thirdparty/graphite/src/inc/CharInfo.h b/thirdparty/graphite/src/inc/CharInfo.h
+index 0fbfefda4..9bd055663 100644
+--- a/thirdparty/graphite/src/inc/CharInfo.h
++++ b/thirdparty/graphite/src/inc/CharInfo.h
+@@ -14,10 +14,10 @@ public:
+     CharInfo() : m_char(0), m_before(-1), m_after(-1), m_base(0), m_featureid(0), m_break(0), m_flags(0) {}
+     void init(int cid) { m_char = cid; }
+     unsigned int unicodeChar() const { return m_char; }
+-    void feats(int offset) { m_featureid = offset; }
+-    int fid() const { return m_featureid; }
++    void feats(int offset) { m_featureid = static_cast<uint8>(offset); }  // 0: a segment reads its text once
++    uint8 fid() const { return m_featureid; }
+     int breakWeight() const { return m_break; }
+-    void breakWeight(int val) { m_break = val; }
++    void breakWeight(int val) { m_break = static_cast<int8>(val); }  // stored as 8 bits
+     int after() const { return m_after; }
+     void after(int val) { m_after = val; }
+     int before() const { return m_before; }
+diff --git a/thirdparty/graphite/src/inc/Collider.h b/thirdparty/graphite/src/inc/Collider.h
+index 3a922660d..596bd9c24 100644
+--- a/thirdparty/graphite/src/inc/Collider.h
++++ b/thirdparty/graphite/src/inc/Collider.h
+@@ -204,7 +204,7 @@ float sqr(float x) {
+ }
+ 
+ inline
+-KernCollider::KernCollider(GR_MAYBE_UNUSED json *dbg)
++KernCollider::KernCollider(json * /*dbg*/)
+ : _target(0),
+   _margin(0.0f),
+   _miny(-1e38f),
+diff --git a/thirdparty/graphite/src/inc/Intervals.h b/thirdparty/graphite/src/inc/Intervals.h
+index 15427d428..d798180be 100644
+--- a/thirdparty/graphite/src/inc/Intervals.h
++++ b/thirdparty/graphite/src/inc/Intervals.h
+@@ -190,7 +190,7 @@ void Zones::removeDebug(float pos, float posm) {
+ template<>
+ inline
+ Zones::Exclusion Zones::Exclusion::weighted<XY>(float xmin, float xmax, float f, float a0,
+-        float m, float xi, GR_MAYBE_UNUSED float ai, float c, GR_MAYBE_UNUSED bool nega) {
++        float m, float xi, float /*ai*/, float c, bool /*nega*/) {
+     return Exclusion(xmin, xmax,
+             m + f,
+             m * xi,
+diff --git a/thirdparty/graphite/src/inc/Main.h b/thirdparty/graphite/src/inc/Main.h
+index 6a412efec..32397a87e 100644
+--- a/thirdparty/graphite/src/inc/Main.h
++++ b/thirdparty/graphite/src/inc/Main.h
+@@ -143,11 +143,8 @@ inline T max(const T a, const T b)
+     void operator delete[] (void * p)throw() { free(p); } \
+     void operator delete[] (void *, void *) throw() {}
+ 
+-#if defined(__GNUC__)  || defined(__clang__)
+-#define GR_MAYBE_UNUSED __attribute__((unused))
+-#else
+-#define GR_MAYBE_UNUSED
+-#endif
++// For names that only some configurations (tracing, file faces) use.
++#define GR_MAYBE_UNUSED [[maybe_unused]]
+ 
+ #ifndef __has_cpp_attribute
+ #  define __has_cpp_attribute(x) 0
+diff --git a/thirdparty/graphite/src/inc/Rule.h b/thirdparty/graphite/src/inc/Rule.h
+index 09025dc79..e41f7c8d9 100644
+--- a/thirdparty/graphite/src/inc/Rule.h
++++ b/thirdparty/graphite/src/inc/Rule.h
+@@ -156,7 +156,7 @@ inline
+ void FiniteStateMachine::reset(Slot * & slot, const short unsigned int max_pre_ctxt)
+ {
+   rules.clear();
+-  int ctxt = 0;
++  unsigned short ctxt = 0;
+   for (; ctxt != max_pre_ctxt && slot->prev(); ++ctxt, slot = slot->prev());
+   slots.reset(*slot, ctxt);
+ }
+diff --git a/thirdparty/graphite/src/inc/Segment.h b/thirdparty/graphite/src/inc/Segment.h
+index 83a3ae445..1a3aeb803 100644
+--- a/thirdparty/graphite/src/inc/Segment.h
++++ b/thirdparty/graphite/src/inc/Segment.h
+@@ -83,7 +83,7 @@ public:
+     void first(Slot *p) { m_first = p; }
+     Slot *last() { return m_last; }
+     void last(Slot *p) { m_last = p; }
+-    void appendSlot(int i, int cid, int gid, int fid, size_t coffset);
++    void appendSlot(int i, int cid, uint16 gid, int fid, size_t coffset);
+     Slot *newSlot();
+     void freeSlot(Slot *);
+     SlotJustify *newJustify();
+diff --git a/thirdparty/graphite/src/inc/Silf.h b/thirdparty/graphite/src/inc/Silf.h
+index 6fe2aaef1..07c0615c1 100644
+--- a/thirdparty/graphite/src/inc/Silf.h
++++ b/thirdparty/graphite/src/inc/Silf.h
+@@ -19,7 +19,7 @@ class Pseudo
+ {
+ public:
+     uint32 uid;
+-    uint32 gid;
++    uint16 gid;
+     CLASS_NEW_DELETE;
+ };
+ 
+diff --git a/thirdparty/graphite/src/inc/Slot.h b/thirdparty/graphite/src/inc/Slot.h
+index 0d8571d33..1c1100fb6 100644
+--- a/thirdparty/graphite/src/inc/Slot.h
++++ b/thirdparty/graphite/src/inc/Slot.h
+@@ -91,8 +91,8 @@ public:
+     void markInsertBefore(bool state) { if (!state) m_flags |= INSERTED; else m_flags &= ~INSERTED; }
+     void setAttr(Segment* seg, attrCode ind, uint8 subindex, int16 val, const SlotMap & map);
+     int getAttr(const Segment *seg, attrCode ind, uint8 subindex) const;
+-    int getJustify(const Segment *seg, uint8 level, uint8 subindex) const;
+-    void setJustify(Segment *seg, uint8 level, uint8 subindex, int16 value);
++    int getJustify(const Segment *seg, int level, int subindex) const;
++    void setJustify(Segment *seg, int level, int subindex, int16 value);
+     bool isLocalJustify() const { return m_justs != NULL; };
+     void attachTo(Slot *ap) { m_parent = ap; }
+     Slot *attachedTo() const { return m_parent; }
+diff --git a/thirdparty/graphite/src/inc/TtfUtil.h b/thirdparty/graphite/src/inc/TtfUtil.h
+index 1ccab42fb..1e4616a22 100644
+--- a/thirdparty/graphite/src/inc/TtfUtil.h
++++ b/thirdparty/graphite/src/inc/TtfUtil.h
+@@ -83,7 +83,7 @@ public:
+     size_t  MaxCompositeLevelCount(const void * pMaxp);
+     size_t  LocaGlyphCount(size_t lLocaSize, const void * pHead); // throw (std::domain_error);
+ #endif
+-    int DesignUnits(const void * pHead);
++    unsigned short DesignUnits(const void * pHead);
+ #ifdef ALL_TTFUTILS
+     int HeadTableCheckSum(const void * pHead);
+     void HeadTableCreateTime(const void * pHead, unsigned int * pnDateBC, unsigned int * pnDateAD);
+diff --git a/thirdparty/graphite/src/inc/UtfCodec.h b/thirdparty/graphite/src/inc/UtfCodec.h
+index bab652c11..b1c375966 100644
+--- a/thirdparty/graphite/src/inc/UtfCodec.h
++++ b/thirdparty/graphite/src/inc/UtfCodec.h
+@@ -110,10 +110,10 @@ public:
+     inline
+     static void put(codeunit_t * cp, const uchar_t usv, int8 & l) throw()
+     {
+-        if (usv < 0x80)     {l = 1; cp[0] = usv; return; }
+-        if (usv < 0x0800)   {l = 2; cp[0] = 0xC0 + (usv >> 6);  cp[1] = 0x80 + (usv & 0x3F); return; }
+-        if (usv < 0x10000)  {l = 3; cp[0] = 0xE0 + (usv >> 12); cp[1] = 0x80 + ((usv >> 6) & 0x3F);  cp[2] = 0x80 + (usv & 0x3F); return; }
+-        else                {l = 4; cp[0] = 0xF0 + (usv >> 18); cp[1] = 0x80 + ((usv >> 12) & 0x3F); cp[2] = 0x80 + ((usv >> 6) & 0x3F); cp[3] = 0x80 + (usv & 0x3F); return; }
++        if (usv < 0x80)     {l = 1; cp[0] = static_cast<codeunit_t>(usv); return; }
++        if (usv < 0x0800)   {l = 2; cp[0] = static_cast<codeunit_t>(0xC0 + (usv >> 6));  cp[1] = static_cast<codeunit_t>(0x80 + (usv & 0x3F)); return; }
++        if (usv < 0x10000)  {l = 3; cp[0] = static_cast<codeunit_t>(0xE0 + (usv >> 12)); cp[1] = static_cast<codeunit_t>(0x80 + ((usv >> 6) & 0x3F));  cp[2] = static_cast<codeunit_t>(0x80 + (usv & 0x3F)); return; }
++        else                {l = 4; cp[0] = static_cast<codeunit_t>(0xF0 + (usv >> 18)); cp[1] = static_cast<codeunit_t>(0x80 + ((usv >> 12) & 0x3F)); cp[2] = static_cast<codeunit_t>(0x80 + ((usv >> 6) & 0x3F)); cp[3] = static_cast<codeunit_t>(0x80 + (usv & 0x3F)); return; }
+     }
+ 
+     inline
+diff --git a/thirdparty/graphite/src/inc/bits.h b/thirdparty/graphite/src/inc/bits.h
+index 168ff256d..a995455b0 100644
+--- a/thirdparty/graphite/src/inc/bits.h
++++ b/thirdparty/graphite/src/inc/bits.h
+@@ -3,6 +3,9 @@
+ 
+ #pragma once
+ 
++#include <limits>
++#include <type_traits>
++
+ namespace graphite2
+ {
+ 
+@@ -56,7 +59,9 @@ inline unsigned int bit_set_count(signed long long v)
+ template<typename T>
+ inline unsigned int bit_set_count(T v)
+ {
+-	static size_t const ONES = ~0;
++	// All ones in the width of T, so the masks below need no truncation
++	typedef typename std::make_unsigned<T>::type U;
++	static U const ONES = std::numeric_limits<U>::max();
+ 
+ 	v = v - ((v >> 1) & T(ONES/3));                      // temp
+     v = (v & T(ONES/15*3)) + ((v >> 2) & T(ONES/15*3));  // temp
+diff --git a/thirdparty/graphite/src/inc/opcodes.h b/thirdparty/graphite/src/inc/opcodes.h
+index f61666937..bd81f7d02 100644
+--- a/thirdparty/graphite/src/inc/opcodes.h
++++ b/thirdparty/graphite/src/inc/opcodes.h
+@@ -202,14 +202,14 @@ ENDOP
+ 
+ STARTOP(put_glyph_8bit_obs)
+     declare_params(1);
+-    const unsigned int output_class = uint8(*param);
++    const uint16       output_class = uint8(*param);
+     is->setGlyph(&seg, seg.getClassGlyph(output_class, 0));
+ ENDOP
+ 
+ STARTOP(put_subs_8bit_obs)
+     declare_params(3);
+     const int           slot_ref     = int8(param[0]);
+-    const unsigned int  input_class  = uint8(param[1]),
++    const uint16        input_class  = uint8(param[1]),
+                         output_class = uint8(param[2]);
+     uint16 index;
+     slotref slot = slotat(slot_ref);
+@@ -366,7 +366,7 @@ STARTOP(attr_set)
+     declare_params(1);
+     const attrCode      slat = attrCode(uint8(*param));
+     const          int  val  = pop();
+-    is->setAttr(&seg, slat, 0, val, smap);
++    is->setAttr(&seg, slat, 0, static_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(attr_add)
+@@ -379,7 +379,7 @@ STARTOP(attr_add)
+         flags |= POSITIONED;
+     }
+     uint32_t res = uint32_t(is->getAttr(&seg, slat, 0));
+-    is->setAttr(&seg, slat, 0, int32_t(val + res), smap);
++    is->setAttr(&seg, slat, 0, static_cast<int16>(val + res), smap);
+ ENDOP
+ 
+ STARTOP(attr_sub)
+@@ -392,7 +392,7 @@ STARTOP(attr_sub)
+         flags |= POSITIONED;
+     }
+     uint32_t res = uint32_t(is->getAttr(&seg, slat, 0));
+-    is->setAttr(&seg, slat, 0, int32_t(res - val), smap);
++    is->setAttr(&seg, slat, 0, static_cast<int16>(res - val), smap);
+ ENDOP
+ 
+ STARTOP(attr_set_slot)
+@@ -400,7 +400,7 @@ STARTOP(attr_set_slot)
+     const attrCode  slat   = attrCode(uint8(*param));
+     const int       offset = int(map - smap.begin())*int(slat == gr_slatAttTo);
+     const int       val    = pop()  + offset;
+-    is->setAttr(&seg, slat, offset, val, smap);
++    is->setAttr(&seg, slat, static_cast<uint8>(offset), static_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(iattr_set_slot)
+@@ -408,7 +408,7 @@ STARTOP(iattr_set_slot)
+     const attrCode  slat = attrCode(uint8(param[0]));
+     const uint8     idx  = uint8(param[1]);
+     const int       val  = int(pop()  + (map - smap.begin())*int(slat == gr_slatAttTo));
+-    is->setAttr(&seg, slat, idx, val, smap);
++    is->setAttr(&seg, slat, idx, static_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(push_slot_attr)
+@@ -430,7 +430,7 @@ ENDOP
+ 
+ STARTOP(push_glyph_attr_obs)
+     declare_params(2);
+-    const unsigned int  glyph_attr = uint8(param[0]);
++    const uint16        glyph_attr = uint8(param[0]);
+     const int           slot_ref   = int8(param[1]);
+     slotref slot = slotat(slot_ref);
+     if (slot)
+@@ -439,9 +439,9 @@ ENDOP
+ 
+ STARTOP(push_glyph_metric)
+     declare_params(3);
+-    const unsigned int  glyph_attr  = uint8(param[0]);
++    const uint8         glyph_attr  = uint8(param[0]);
+     const int           slot_ref    = int8(param[1]);
+-    const signed int    attr_level  = uint8(param[2]);
++    const uint8         attr_level  = uint8(param[2]);
+     slotref slot = slotat(slot_ref);
+     if (slot)
+         push(seg.getGlyphMetric(slot, glyph_attr, attr_level, dir));
+@@ -449,7 +449,7 @@ ENDOP
+ 
+ STARTOP(push_feat)
+     declare_params(2);
+-    const unsigned int  feat        = uint8(param[0]);
++    const uint8         feat        = uint8(param[0]);
+     const int           slot_ref    = int8(param[1]);
+     slotref slot = slotat(slot_ref);
+     if (slot)
+@@ -461,7 +461,7 @@ ENDOP
+ 
+ STARTOP(push_att_to_gattr_obs)
+     declare_params(2);
+-    const unsigned int  glyph_attr  = uint8(param[0]);
++    const uint16        glyph_attr  = uint8(param[0]);
+     const int           slot_ref    = int8(param[1]);
+     slotref slot = slotat(slot_ref);
+     if (slot)
+@@ -474,9 +474,9 @@ ENDOP
+ 
+ STARTOP(push_att_to_glyph_metric)
+     declare_params(3);
+-    const unsigned int  glyph_attr  = uint8(param[0]);
++    const uint8         glyph_attr  = uint8(param[0]);
+     const int           slot_ref    = int8(param[1]);
+-    const signed int    attr_level  = uint8(param[2]);
++    const uint8         attr_level  = uint8(param[2]);
+     slotref slot = slotat(slot_ref);
+     if (slot)
+     {
+@@ -489,8 +489,8 @@ ENDOP
+ STARTOP(push_islot_attr)
+     declare_params(3);
+     const attrCode  slat     = attrCode(uint8(param[0]));
+-    const int           slot_ref = int8(param[1]),
+-                        idx      = uint8(param[2]);
++    const int           slot_ref = int8(param[1]);
++    const uint8         idx      = uint8(param[2]);
+     if ((slat == gr_slatPosX || slat == gr_slatPosY) && (flags & POSITIONED) == 0)
+     {
+         seg.positionSlots(0, *smap.begin(), *(smap.end()-1), seg.currdir());
+@@ -512,23 +512,20 @@ ENDOP
+ 
+ STARTOP(pop_ret)
+     const uint32 ret = pop();
+-    EXIT(ret);
+-ENDOP
++    EXITOP(ret)
+ 
+ STARTOP(ret_zero)
+-    EXIT(0);
+-ENDOP
++    EXITOP(0)
+ 
+ STARTOP(ret_true)
+-    EXIT(1);
+-ENDOP
++    EXITOP(1)
+ 
+ STARTOP(iattr_set)
+     declare_params(2);
+     const attrCode      slat = attrCode(uint8(param[0]));
+     const uint8         idx  = uint8(param[1]);
+     const          int  val  = pop();
+-    is->setAttr(&seg, slat, idx, val, smap);
++    is->setAttr(&seg, slat, idx, static_cast<int16>(val), smap);
+ ENDOP
+ 
+ STARTOP(iattr_add)
+@@ -542,7 +539,7 @@ STARTOP(iattr_add)
+         flags |= POSITIONED;
+     }
+     uint32_t res = uint32_t(is->getAttr(&seg, slat, idx));
+-    is->setAttr(&seg, slat, idx, int32_t(val + res), smap);
++    is->setAttr(&seg, slat, idx, static_cast<int16>(val + res), smap);
+ ENDOP
+ 
+ STARTOP(iattr_sub)
+@@ -556,7 +553,7 @@ STARTOP(iattr_sub)
+         flags |= POSITIONED;
+     }
+     uint32_t res = uint32_t(is->getAttr(&seg, slat, idx));
+-    is->setAttr(&seg, slat, idx, int32_t(res - val), smap);
++    is->setAttr(&seg, slat, idx, static_cast<int16>(res - val), smap);
+ ENDOP
+ 
+ STARTOP(push_proc_state)
+@@ -571,14 +568,14 @@ ENDOP
+ STARTOP(put_subs)
+     declare_params(5);
+     const int        slot_ref     = int8(param[0]);
+-    const unsigned int  input_class  = uint8(param[1]) << 8
++    const uint16        input_class  = uint8(param[1]) << 8
+                                      | uint8(param[2]);
+-    const unsigned int  output_class = uint8(param[3]) << 8
++    const uint16        output_class = uint8(param[3]) << 8
+                                      | uint8(param[4]);
+     slotref slot = slotat(slot_ref);
+     if (slot)
+     {
+-        int index = seg.findClassIndex(input_class, slot->gid());
++        uint16 index = seg.findClassIndex(input_class, slot->gid());
+         is->setGlyph(&seg, seg.getClassGlyph(output_class, index));
+     }
+ ENDOP
+@@ -595,14 +592,14 @@ ENDOP
+ 
+ STARTOP(put_glyph)
+     declare_params(2);
+-    const unsigned int output_class  = uint8(param[0]) << 8
++    const uint16       output_class  = uint8(param[0]) << 8
+                                      | uint8(param[1]);
+     is->setGlyph(&seg, seg.getClassGlyph(output_class, 0));
+ ENDOP
+ 
+ STARTOP(push_glyph_attr)
+     declare_params(3);
+-    const unsigned int  glyph_attr  = uint8(param[0]) << 8
++    const uint16        glyph_attr  = uint8(param[0]) << 8
+                                     | uint8(param[1]);
+     const int           slot_ref    = int8(param[2]);
+     slotref slot = slotat(slot_ref);
+@@ -612,7 +609,7 @@ ENDOP
+ 
+ STARTOP(push_att_to_glyph_attr)
+     declare_params(3);
+-    const unsigned int  glyph_attr  = uint8(param[0]) << 8
++    const uint16        glyph_attr  = uint8(param[0]) << 8
+                                     | uint8(param[1]);
+     const int           slot_ref    = int8(param[2]);
+     slotref slot = slotat(slot_ref);
+@@ -658,7 +655,7 @@ ENDOP
+ 
+ STARTOP(set_feat)
+     declare_params(2);
+-    const unsigned int  feat        = uint8(param[0]);
++    const uint8         feat        = uint8(param[0]);
+     const int           slot_ref    = int8(param[1]);
+     slotref slot = slotat(slot_ref);
+     if (slot)

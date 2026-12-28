@@ -1,0 +1,306 @@
+[
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC)",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release",
+      "artifact-path": "bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true,
+      "cache-name": "linux-x86_64"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "Qualified workspace egp-cpp-tests debug/release",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC) for Godot 4.7",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release-godot47",
+      "artifact-path": "bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true,
+      "api-version": 4.7,
+      "godot-test-versions": "4.7-stable",
+      "cache-name": "linux-x86_64-godot47"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC) for Godot 4.6",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release-godot46",
+      "artifact-path": "bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true,
+      "api-version": 4.6,
+      "godot-test-versions": "4.6-stable 4.7-stable",
+      "cache-name": "linux-x86_64-godot46"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC) for Godot 4.5",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release-godot45",
+      "artifact-path": "bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true,
+      "api-version": 4.5,
+      "godot-test-versions": "4.5-stable 4.6-stable 4.7-stable",
+      "cache-name": "linux-x86_64-godot45"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC) for Godot 4.4",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release-godot44",
+      "artifact-path": "bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true,
+      "api-version": 4.4,
+      "godot-test-versions": "4.4-stable 4.5-stable 4.6-stable 4.7-stable",
+      "cache-name": "linux-x86_64-godot44"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC) for Godot 4.3",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release-godot43",
+      "artifact-path": "bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true,
+      "api-version": 4.3,
+      "godot-test-versions": "4.3-stable 4.4-stable 4.5-stable 4.6-stable 4.7-stable",
+      "cache-name": "linux-x86_64-godot43"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83c\udfc1 Windows (x86_64, MSVC)",
+      "os": "windows-2022",
+      "platform": "windows",
+      "artifact-name": "godot-cpp-windows-msvc2019-x86_64-release",
+      "artifact-path": "bin/libgodot-cpp.windows.template_release.x86_64.lib",
+      "run-tests": false,
+      "cache-name": "windows-x86_64-msvc"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "Qualified workspace egp-cpp-tests debug/release",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83c\udfc1 Windows (x86_64, MinGW)",
+      "os": "windows-2022",
+      "platform": "windows",
+      "artifact-name": "godot-cpp-linux-mingw-x86_64-release",
+      "artifact-path": "bin/libgodot-cpp.windows.template_release.x86_64.a",
+      "flags": "use_mingw=yes",
+      "run-tests": false,
+      "cache-name": "windows-x86_64-mingw"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83c\udf4e macOS (universal)",
+      "os": "macos-latest",
+      "platform": "macos",
+      "artifact-name": "godot-cpp-macos-universal-release",
+      "artifact-path": "bin/libgodot-cpp.macos.template_release.universal.a",
+      "flags": "arch=universal",
+      "run-tests": false,
+      "cache-name": "macos-universal"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83e\udd16 Android (arm64)",
+      "os": "ubuntu-24.04",
+      "platform": "android",
+      "artifact-name": "godot-cpp-android-arm64-release",
+      "artifact-path": "bin/libgodot-cpp.android.template_release.arm64.a",
+      "flags": "arch=arm64",
+      "run-tests": false,
+      "cache-name": "android-arm64"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83c\udf4f iOS (arm64)",
+      "os": "macos-latest",
+      "platform": "ios",
+      "artifact-name": "godot-cpp-ios-arm64-release",
+      "artifact-path": "bin/libgodot-cpp.ios.template_release.arm64.a",
+      "flags": "arch=arm64",
+      "run-tests": false,
+      "cache-name": "ios-arm64"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-scons.yml",
+    "profile": {
+      "name": "\ud83c\udf10 Web (wasm32)",
+      "os": "ubuntu-24.04",
+      "platform": "web",
+      "artifact-name": "godot-cpp-web-wasm32-release",
+      "artifact-path": "bin/libgodot-cpp.web.template_release.wasm32.a",
+      "run-tests": false,
+      "cache-name": "web-wasm32"
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83d\udc27 Linux (GCC, Makefiles)",
+      "os": "ubuntu-24.04",
+      "platform": "linux",
+      "config-flags": "-DCMAKE_BUILD_TYPE=Release",
+      "artifact-name": "godot-cpp-linux-glibc2.27-x86_64-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.linux.template_release.x86_64.a",
+      "run-tests": true
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "Qualified workspace egp-cpp-tests debug/release",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83c\udfc1 Windows (x86_64, MSVC)",
+      "os": "windows-2022",
+      "platform": "windows",
+      "compiler": "msvc",
+      "build-flags": "--config Release",
+      "artifact-name": "godot-cpp-windows-msvc2019-x86_64-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.windows.template_release.x86_64.lib",
+      "run-tests": false
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "Qualified workspace egp-cpp-tests debug/release",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83c\udfc1 Windows (x86_64, MinGW, Ninja)",
+      "os": "windows-2022",
+      "platform": "windows",
+      "compiler": "mingw",
+      "config-flags": "-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cc -DCMAKE_CXX_COMPILER=c++",
+      "artifact-name": "godot-cpp-linux-mingw-x86_64-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.windows.template_release.x86_64.a",
+      "run-tests": false
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83c\udf4e macOS (universal, Makefiles)",
+      "os": "macos-latest",
+      "platform": "macos",
+      "config-flags": "-DCMAKE_OSX_ARCHITECTURES=\"arm64;x86_64\"",
+      "artifact-name": "godot-cpp-macos-universal-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.macos.template_release.universal.a",
+      "run-tests": false
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83e\udd16 Android (arm64, Ninja)",
+      "os": "ubuntu-24.04",
+      "platform": "android",
+      "config-flags": "-G Ninja -DCMAKE_BUILD_TYPE=Release --toolchain ${ANDROID_HOME}/ndk/28.1.13356709/build/cmake/android.toolchain.cmake -DANDROID_PLATFORM=24 -DANDROID_ABI=arm64-v8a",
+      "artifact-name": "godot-cpp-android-arm64-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.android.template_release.arm64.a",
+      "flags": "arch=arm64",
+      "run-tests": false
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83c\udf4f iOS (arm64, XCode)",
+      "os": "macos-latest",
+      "platform": "ios",
+      "config-flags": "-G Xcode --toolchain cmake/ios.toolchain.cmake -DPLATFORM=OS64",
+      "build-flags": "--config Release",
+      "artifact-name": "godot-cpp-ios-arm64-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.ios.template_release.arm64.a",
+      "flags": "arch=arm64",
+      "run-tests": false
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  },
+  {
+    "legacy_workflow": "workflows/ci-cmake.yml",
+    "profile": {
+      "name": "\ud83c\udf10 Web (wasm32, Ninja)",
+      "os": "ubuntu-24.04",
+      "platform": "web",
+      "config-flags": "-G Ninja  -DCMAKE_BUILD_TYPE=Release --toolchain ${EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "artifact-name": "godot-cpp-web-wasm32-release.cmake",
+      "artifact-path": "cmake-build/bin/libgodot-cpp.web.template_release.wasm32.a",
+      "run-tests": false
+    },
+    "state": "RETIRED_LEGACY_PROFILE",
+    "replacement": "UNSUPPORTED_EGP_PROFILE",
+    "reason": "No moving upstream binary/API downloads, unsupported removed platforms/old API/MinGW/universal configurations are not silently substituted"
+  }
+]

@@ -1,0 +1,70 @@
+diff --git a/thirdparty/zstd/common/allocations.h b/thirdparty/zstd/common/allocations.h
+index d4d3929..ed8ae96 100644
+--- a/thirdparty/zstd/common/allocations.h
++++ b/thirdparty/zstd/common/allocations.h
+@@ -15,7 +15,9 @@
+ #include "zstd_deps.h"   /* ZSTD_malloc, ZSTD_calloc, ZSTD_free, ZSTD_memset */
+ 
+ #include "compiler.h" /* MEM_STATIC */
++#ifndef ZSTD_STATIC_LINKING_ONLY /* the build may define it already */
+ #define ZSTD_STATIC_LINKING_ONLY
++#endif
+ #include "../zstd.h" /* ZSTD_customMem */
+ 
+ #ifndef ZSTD_ALLOCATIONS_H
+diff --git a/thirdparty/zstd/common/pool.h b/thirdparty/zstd/common/pool.h
+index f39b7f1..561d169 100644
+--- a/thirdparty/zstd/common/pool.h
++++ b/thirdparty/zstd/common/pool.h
+@@ -13,7 +13,9 @@
+ 
+ 
+ #include "zstd_deps.h"
++#ifndef ZSTD_STATIC_LINKING_ONLY /* the build may define it already */
+ #define ZSTD_STATIC_LINKING_ONLY   /* ZSTD_customMem */
++#endif
+ #include "../zstd.h"
+ 
+ typedef struct POOL_ctx_s POOL_ctx;
+diff --git a/thirdparty/zstd/common/zstd_internal.h b/thirdparty/zstd/common/zstd_internal.h
+index 13b13d7..29ce45b 100644
+--- a/thirdparty/zstd/common/zstd_internal.h
++++ b/thirdparty/zstd/common/zstd_internal.h
+@@ -24,7 +24,9 @@
+ #include "mem.h"
+ #include "debug.h"                 /* assert, DEBUGLOG, RAWLOG, g_debuglevel */
+ #include "error_private.h"
++#ifndef ZSTD_STATIC_LINKING_ONLY /* the build may define it already */
+ #define ZSTD_STATIC_LINKING_ONLY
++#endif
+ #include "../zstd.h"
+ #define FSE_STATIC_LINKING_ONLY
+ #include "fse.h"
+diff --git a/thirdparty/zstd/compress/clevels.h b/thirdparty/zstd/compress/clevels.h
+index c18da46..ddc40ee 100644
+--- a/thirdparty/zstd/compress/clevels.h
++++ b/thirdparty/zstd/compress/clevels.h
+@@ -11,7 +11,9 @@
+ #ifndef ZSTD_CLEVELS_H
+ #define ZSTD_CLEVELS_H
+ 
++#ifndef ZSTD_STATIC_LINKING_ONLY /* the build may define it already */
+ #define ZSTD_STATIC_LINKING_ONLY  /* ZSTD_compressionParameters  */
++#endif
+ #include "../zstd.h"
+ 
+ /*-=====  Pre-defined compression levels  =====-*/
+diff --git a/thirdparty/zstd/compress/zstdmt_compress.h b/thirdparty/zstd/compress/zstdmt_compress.h
+index 10600a0..b71570a 100644
+--- a/thirdparty/zstd/compress/zstdmt_compress.h
++++ b/thirdparty/zstd/compress/zstdmt_compress.h
+@@ -14,7 +14,9 @@
+ /* ===   Dependencies   === */
+ #include "../common/compiler.h"    /* MEM_STATIC */
+ #include "../common/zstd_deps.h"   /* size_t */
++#ifndef ZSTD_STATIC_LINKING_ONLY /* the build may define it already */
+ #define ZSTD_STATIC_LINKING_ONLY   /* ZSTD_parameters */
++#endif
+ #include "../zstd.h"            /* ZSTD_inBuffer, ZSTD_outBuffer, ZSTDLIB_API */
+ 
+ /* Note : This is an internal API.

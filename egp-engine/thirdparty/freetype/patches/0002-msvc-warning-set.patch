@@ -1,0 +1,358 @@
+diff --git a/thirdparty/freetype/src/autofit/afadjust.c b/thirdparty/freetype/src/autofit/afadjust.c
+index 6940baf..7a02a3a 100644
+--- a/thirdparty/freetype/src/autofit/afadjust.c
++++ b/thirdparty/freetype/src/autofit/afadjust.c
+@@ -1224,7 +1224,7 @@
+     /* The remaining substitutes. */
+     if ( value & 0xFFFF0000U )
+     {
+-      FT_UInt  num_substitutes = value >> 16;
++      size_t  num_substitutes = value >> 16;
+ 
+       FT_UInt  i;
+ 
+@@ -1234,10 +1234,13 @@
+         FT_Int   idx        = glyph_idx + (FT_Int)( i << 16 );
+         size_t*  substitute = ft_hash_num_lookup( idx, subst_map );
+ 
++        /* `subst_map` values are 16-bit glyph indices (see `af_hash_insert`). */
++        FT_Int  substitute_idx = (FT_Int)*substitute;
++
+ 
+         used = reverse_map->used;
+ 
+-        error = ft_hash_num_insert_no_overwrite( *substitute,
++        error = ft_hash_num_insert_no_overwrite( substitute_idx,
+                                                  codepoint,
+                                                  reverse_map,
+                                                  memory );
+@@ -1246,12 +1249,12 @@
+ 
+         if ( reverse_map->used > used )
+         {
+-          size_t*  subst = ft_hash_num_lookup( *substitute, subst_map );
++          size_t*  subst = ft_hash_num_lookup( substitute_idx, subst_map );
+ 
+ 
+           if ( subst )
+           {
+-            error = add_substitute( *substitute, *subst, codepoint,
++            error = add_substitute( substitute_idx, *subst, codepoint,
+                                     reverse_map, subst_map, memory );
+             if ( error )
+               return error;
+@@ -1492,7 +1495,7 @@
+         if ( !val )
+           continue;
+ 
+-        codepoint = *val;
++        codepoint = (FT_UInt32)*val;
+ 
+         error = add_substitute( glyph_idx, value, codepoint,
+                                 *map, subst_map, memory );
+diff --git a/thirdparty/freetype/src/autofit/afgsub.c b/thirdparty/freetype/src/autofit/afgsub.c
+index 4a9b9ef..0083fbc 100644
+--- a/thirdparty/freetype/src/autofit/afgsub.c
++++ b/thirdparty/freetype/src/autofit/afgsub.c
+@@ -311,7 +311,7 @@
+ 
+     FT_UInt   lookupListOffset;
+     FT_Byte*  lookup_list;
+-    FT_UInt   lookupCount;
++    FT_UShort  lookupCount;
+ 
+     FT_UInt  idx;
+ 
+diff --git a/thirdparty/freetype/src/autofit/aflatin.c b/thirdparty/freetype/src/autofit/aflatin.c
+index 589a0af..7839bc1 100644
+--- a/thirdparty/freetype/src/autofit/aflatin.c
++++ b/thirdparty/freetype/src/autofit/aflatin.c
+@@ -3609,7 +3609,7 @@
+       val = ft_hash_num_lookup( (FT_Int)glyph_index, reverse_charmap );
+     if ( val )
+     {
+-      FT_UInt  codepoint = *val;
++      FT_UInt  codepoint = (FT_UInt)*val;
+ 
+ 
+       adj_type = af_adjustment_database_lookup( codepoint );
+@@ -4917,7 +4917,7 @@
+                                   metrics->root.reverse_charmap );
+       if ( val )
+       {
+-        FT_UInt    codepoint = *val;
++        FT_UInt    codepoint = (FT_UInt)*val;
+         FT_UInt32  adj_type  = af_adjustment_database_lookup( codepoint );
+ 
+ 
+diff --git a/thirdparty/freetype/src/base/ftinit.c b/thirdparty/freetype/src/base/ftinit.c
+index b202893..2bdf792 100644
+--- a/thirdparty/freetype/src/base/ftinit.c
++++ b/thirdparty/freetype/src/base/ftinit.c
+@@ -121,8 +121,19 @@
+ 
+     int  i;
+ 
++#ifdef _MSC_VER
++    char*  env_copy = NULL;
++#endif
++
+ 
++#ifdef _MSC_VER
++    /* MSVC deprecates `getenv'; `_dupenv_s' returns an owned copy. */
++    if ( _dupenv_s( &env_copy, NULL, "FREETYPE_PROPERTIES" ) )
++      env_copy = NULL;
++    env = env_copy;
++#else
+     env = ft_getenv( "FREETYPE_PROPERTIES" );
++#endif
+     if ( !env )
+       return;
+ 
+@@ -180,6 +191,10 @@
+       if ( !*p )
+         break;
+     }
++
++#ifdef _MSC_VER
++    ft_sfree( env_copy );
++#endif
+   }
+ 
+ #else
+diff --git a/thirdparty/freetype/src/base/ftrfork.c b/thirdparty/freetype/src/base/ftrfork.c
+index fbb8ace..42fffa6 100644
+--- a/thirdparty/freetype/src/base/ftrfork.c
++++ b/thirdparty/freetype/src/base/ftrfork.c
+@@ -862,6 +862,8 @@
+     const char*  tmp;
+     const char*  slash;
+     size_t       new_length;
++    size_t       dir_length;
++    size_t       insertion_length;
+     FT_Error     error;
+ 
+ 
+@@ -872,20 +874,21 @@
+     tmp = ft_strrchr( original_name, '/' );
+     if ( tmp )
+     {
+-      ft_strncpy( new_name,
+-                  original_name,
+-                  (size_t)( tmp - original_name + 1 ) );
+-      new_name[tmp - original_name + 1] = '\0';
++      dir_length = (size_t)( tmp - original_name + 1 );
++      ft_memcpy( new_name, original_name, dir_length );
+       slash = tmp + 1;
+     }
+     else
+     {
+-      slash       = original_name;
+-      new_name[0] = '\0';
++      slash      = original_name;
++      dir_length = 0;
+     }
+ 
+-    ft_strcat( new_name, insertion );
+-    ft_strcat( new_name, slash );
++    insertion_length = ft_strlen( insertion );
++    ft_memcpy( new_name + dir_length, insertion, insertion_length );
++    ft_memcpy( new_name + dir_length + insertion_length,
++               slash,
++               ft_strlen( slash ) + 1 );
+ 
+     return new_name;
+   }
+diff --git a/thirdparty/freetype/src/base/ftsystem.c b/thirdparty/freetype/src/base/ftsystem.c
+index be9159f..c38a71b 100644
+--- a/thirdparty/freetype/src/base/ftsystem.c
++++ b/thirdparty/freetype/src/base/ftsystem.c
+@@ -33,6 +33,10 @@
+ #include <freetype/fterrors.h>
+ #include <freetype/fttypes.h>
+ 
++#ifdef _MSC_VER
++#include <share.h>
++#endif
++
+ 
+   /**************************************************************************
+    *
+@@ -255,7 +259,13 @@
+     stream->read               = NULL;
+     stream->close              = NULL;
+ 
++#ifdef _MSC_VER
++    /* MSVC deprecates `fopen'; `_fsopen' with `_SH_DENYNO' opens the */
++    /* file with the same sharing mode as `fopen'.                    */
++    file = _fsopen( filepathname, "rb", _SH_DENYNO );
++#else
+     file = ft_fopen( filepathname, "rb" );
++#endif
+     if ( !file )
+     {
+       FT_ERROR(( "FT_Stream_Open:"
+diff --git a/thirdparty/freetype/src/gxvalid/gxvmort2.c b/thirdparty/freetype/src/gxvalid/gxvmort2.c
+index e982a67..4c996ee 100644
+--- a/thirdparty/freetype/src/gxvalid/gxvmort2.c
++++ b/thirdparty/freetype/src/gxvalid/gxvmort2.c
+@@ -193,7 +193,7 @@
+ 
+         GXV_SET_ERR_IF_PARANOID( FT_INVALID_OFFSET );
+       } else if ( offset * 2 >
+-                  optdata->ligatureTable + optdata->ligatureTable_length )
++                  (FT_ULong)optdata->ligatureTable + optdata->ligatureTable_length )
+       {
+         GXV_TRACE(( "too long offset 0x%08lx:"
+                     " 2 x offset > ligatureTable + ligatureTable_length"
+diff --git a/thirdparty/freetype/src/psaux/psintrp.c b/thirdparty/freetype/src/psaux/psintrp.c
+index fe77814..5164b40 100644
+--- a/thirdparty/freetype/src/psaux/psintrp.c
++++ b/thirdparty/freetype/src/psaux/psintrp.c
+@@ -1017,7 +1017,7 @@
+ 
+ 
+             if ( val )
+-              subrNum = *val;
++              subrNum = (CF2_Int)*val;
+             else
+               subrNum = -1;
+           }
+diff --git a/thirdparty/freetype/src/psaux/t1decode.c b/thirdparty/freetype/src/psaux/t1decode.c
+index ece5124..803b685 100644
+--- a/thirdparty/freetype/src/psaux/t1decode.c
++++ b/thirdparty/freetype/src/psaux/t1decode.c
+@@ -1457,7 +1457,7 @@
+ 
+ 
+               if ( val )
+-                idx = *val;
++                idx = (FT_Int)*val;
+               else
+                 idx = -1;
+             }
+@@ -2006,7 +2006,7 @@
+ 
+ 
+               if ( val )
+-                idx = *val;
++                idx = (FT_Int)*val;
+               else
+                 idx = -1;
+             }
+diff --git a/thirdparty/freetype/src/sfnt/pngshim.c b/thirdparty/freetype/src/sfnt/pngshim.c
+index e588e6b..e9a1df5 100644
+--- a/thirdparty/freetype/src/sfnt/pngshim.c
++++ b/thirdparty/freetype/src/sfnt/pngshim.c
+@@ -54,7 +54,7 @@
+                     png_row_infop  row_info,
+                     png_bytep      data )
+   {
+-    unsigned int  i = 0, limit;
++    size_t        i = 0, limit;
+ 
+     /* The `vector_size' attribute was introduced in gcc 3.1, which */
+     /* predates clang; the `__BYTE_ORDER__' preprocessor symbol was */
+diff --git a/thirdparty/freetype/src/sfnt/sfdriver.c b/thirdparty/freetype/src/sfnt/sfdriver.c
+index 4046b1a..24a6fce 100644
+--- a/thirdparty/freetype/src/sfnt/sfdriver.c
++++ b/thirdparty/freetype/src/sfnt/sfdriver.c
+@@ -881,7 +881,8 @@
+         return NULL;
+       }
+ 
+-      len = ft_strlen( result );
++      /* name table strings are shorter than 64KByte */
++      len = (FT_UInt)ft_strlen( result );
+ 
+       /* sanitize if necessary; we reserve space for 36 bytes (a 128bit  */
+       /* checksum as a hex number, preceded by `-' and followed by three */
+@@ -957,7 +958,9 @@
+                                 1 + ft_strlen( subfamily_name ) + 1 ) )
+           return NULL;
+ 
+-        ft_strcpy( result, face->var_postscript_prefix );
++        ft_memcpy( result,
++                   face->var_postscript_prefix,
++                   face->var_postscript_prefix_len + 1 );
+ 
+         p = result + face->var_postscript_prefix_len;
+         *p++ = '-';
+@@ -989,7 +992,9 @@
+ 
+       p = result;
+ 
+-      ft_strcpy( p, face->var_postscript_prefix );
++      ft_memcpy( p,
++                 face->var_postscript_prefix,
++                 face->var_postscript_prefix_len + 1 );
+       p += face->var_postscript_prefix_len;
+ 
+       for ( i = 0; i < num_coords; i++, coords++, axis++ )
+@@ -1033,7 +1038,8 @@
+       FT_UInt32*  h;
+ 
+ 
+-      murmur_hash_3_128( result, p - result, seed, hash );
++      /* `p - result' is positive and bounded by the name buffer size */
++      murmur_hash_3_128( result, (unsigned int)( p - result ), seed, hash );
+ 
+       p = result + face->var_postscript_prefix_len;
+       *p++ = '-';
+diff --git a/thirdparty/freetype/src/type1/t1driver.c b/thirdparty/freetype/src/type1/t1driver.c
+index 1d7a342..bfa307f 100644
+--- a/thirdparty/freetype/src/type1/t1driver.c
++++ b/thirdparty/freetype/src/type1/t1driver.c
+@@ -205,7 +205,7 @@
+                         void         *value,
+                         FT_Long       value_len_ )
+   {
+-    FT_ULong  retval    = 0; /* always >= 1 if valid */
++    size_t    retval    = 0; /* always >= 1 if valid */
+     FT_ULong  value_len = value_len_ < 0 ? 0 : (FT_ULong)value_len_;
+ 
+     T1_Face  t1face = (T1_Face)face;
+@@ -366,7 +366,7 @@
+ 
+           if ( val )
+           {
+-            idx = *val;
++            idx = (FT_UInt)*val;
+             ok  = 1;
+           }
+         }
+diff --git a/thirdparty/freetype/src/type1/t1load.c b/thirdparty/freetype/src/type1/t1load.c
+index 3af0f26..e374451 100644
+--- a/thirdparty/freetype/src/type1/t1load.c
++++ b/thirdparty/freetype/src/type1/t1load.c
+@@ -1776,7 +1776,7 @@
+                   " (from %d to %zu)\n",
+                   num_subrs,
+                   ( parser->root.limit - parser->root.cursor ) >> 3 ));
+-      num_subrs = ( parser->root.limit - parser->root.cursor ) >> 3;
++      num_subrs = (FT_Int)( ( parser->root.limit - parser->root.cursor ) >> 3 );
+ 
+       if ( !loader->subrs_hash )
+       {
+@@ -1951,7 +1951,7 @@
+       FT_TRACE0(( "parse_charstrings: adjusting number of glyphs"
+                   " (from %d to %zu)\n",
+                   num_glyphs, ( limit - cur ) >> 3 ));
+-      num_glyphs = ( limit - cur ) >> 3;
++      num_glyphs = (FT_Int)( ( limit - cur ) >> 3 );
+     }
+ 
+     /* some fonts like Optima-Oblique not only define the /CharStrings */
+diff --git a/thirdparty/freetype/src/type42/t42parse.c b/thirdparty/freetype/src/type42/t42parse.c
+index d645be2..1392079 100644
+--- a/thirdparty/freetype/src/type42/t42parse.c
++++ b/thirdparty/freetype/src/type42/t42parse.c
+@@ -875,7 +875,7 @@
+                     " (from %d to %zu)\n",
+                     loader->num_glyphs,
+                     ( limit - parser->root.cursor ) >> 2 ));
+-        loader->num_glyphs = ( limit - parser->root.cursor ) >> 2;
++        loader->num_glyphs = (FT_Int)( ( limit - parser->root.cursor ) >> 2 );
+       }
+ 
+     }

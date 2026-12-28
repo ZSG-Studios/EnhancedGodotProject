@@ -1,0 +1,878 @@
+diff --git a/thirdparty/misc/FastNoiseLite.h b/thirdparty/misc/FastNoiseLite.h
+index fb6dbcb92..f15ac78bc 100644
+--- a/thirdparty/misc/FastNoiseLite.h
++++ b/thirdparty/misc/FastNoiseLite.h
+@@ -490,11 +490,35 @@ private:
+     static const int PrimeY = 1136930381;
+     static const int PrimeZ = 1720413743;
+ 
++    // The primed coordinates, hashes and seed offsets overflow int by design, which is undefined for signed
++    // arithmetic. These helpers compute in unsigned int, where wrap-around is defined, and convert back. In C++17
++    // (which the engine uses) that conversion is implementation-defined, and GCC and MSVC define it as modulo 2^32,
++    // so every result is the same two's-complement value the signed arithmetic gave in practice.
++    static int WrapAdd(int a, int b)
++    {
++        return static_cast<int>(static_cast<unsigned int>(a) + static_cast<unsigned int>(b));
++    }
++
++    static int WrapSub(int a, int b)
++    {
++        return static_cast<int>(static_cast<unsigned int>(a) - static_cast<unsigned int>(b));
++    }
++
++    static int WrapMul(int a, int b)
++    {
++        return static_cast<int>(static_cast<unsigned int>(a) * static_cast<unsigned int>(b));
++    }
++
++    static int WrapShl(int a, int b)
++    {
++        return static_cast<int>(static_cast<unsigned int>(a) << b);
++    }
++
+     static int Hash(int seed, int xPrimed, int yPrimed)
+     {
+         int hash = seed ^ xPrimed ^ yPrimed;
+ 
+-        hash *= 0x27d4eb2d;
++        hash = WrapMul(hash, 0x27d4eb2d);
+         return hash;
+     }
+ 
+@@ -503,7 +527,7 @@ private:
+     {
+         int hash = seed ^ xPrimed ^ yPrimed ^ zPrimed;
+ 
+-        hash *= 0x27d4eb2d;
++        hash = WrapMul(hash, 0x27d4eb2d);
+         return hash;
+     }
+ 
+@@ -512,8 +536,8 @@ private:
+     {
+         int hash = Hash(seed, xPrimed, yPrimed);
+ 
+-        hash *= hash;
+-        hash ^= hash << 19;
++        hash = WrapMul(hash, hash);
++        hash ^= WrapShl(hash, 19);
+         return hash * (1 / 2147483648.0f);
+     }
+ 
+@@ -522,8 +546,8 @@ private:
+     {
+         int hash = Hash(seed, xPrimed, yPrimed, zPrimed);
+ 
+-        hash *= hash;
+-        hash ^= hash << 19;
++        hash = WrapMul(hash, hash);
++        hash ^= WrapShl(hash, 19);
+         return hash * (1 / 2147483648.0f);
+     }
+ 
+@@ -852,7 +876,8 @@ private:
+ 
+         for (int i = 0; i < mOctaves; i++)
+         {
+-            float noise = GenNoiseSingle(seed++, x, y);
++            float noise = GenNoiseSingle(seed, x, y);
++            seed = WrapAdd(seed, 1);
+             sum += noise * amp;
+             amp *= Lerp(1.0f, FastMin(noise + 1, 2) * 0.5f, mWeightedStrength);
+ 
+@@ -873,7 +898,8 @@ private:
+ 
+         for (int i = 0; i < mOctaves; i++)
+         {
+-            float noise = GenNoiseSingle(seed++, x, y, z);
++            float noise = GenNoiseSingle(seed, x, y, z);
++            seed = WrapAdd(seed, 1);
+             sum += noise * amp;
+             amp *= Lerp(1.0f, (noise + 1) * 0.5f, mWeightedStrength);
+ 
+@@ -898,7 +924,8 @@ private:
+ 
+         for (int i = 0; i < mOctaves; i++)
+         {
+-            float noise = FastAbs(GenNoiseSingle(seed++, x, y));
++            float noise = FastAbs(GenNoiseSingle(seed, x, y));
++            seed = WrapAdd(seed, 1);
+             sum += (noise * -2 + 1) * amp;
+             amp *= Lerp(1.0f, 1 - noise, mWeightedStrength);
+ 
+@@ -919,7 +946,8 @@ private:
+ 
+         for (int i = 0; i < mOctaves; i++)
+         {
+-            float noise = FastAbs(GenNoiseSingle(seed++, x, y, z));
++            float noise = FastAbs(GenNoiseSingle(seed, x, y, z));
++            seed = WrapAdd(seed, 1);
+             sum += (noise * -2 + 1) * amp;
+             amp *= Lerp(1.0f, 1 - noise, mWeightedStrength);
+ 
+@@ -944,7 +972,8 @@ private:
+ 
+         for (int i = 0; i < mOctaves; i++)
+         {
+-            float noise = PingPong((GenNoiseSingle(seed++, x, y) + 1) * mPingPongStrength);
++            float noise = PingPong((GenNoiseSingle(seed, x, y) + 1) * mPingPongStrength);
++            seed = WrapAdd(seed, 1);
+             sum += (noise - 0.5f) * 2 * amp;
+             amp *= Lerp(1.0f, noise, mWeightedStrength);
+ 
+@@ -965,7 +994,8 @@ private:
+ 
+         for (int i = 0; i < mOctaves; i++)
+         {
+-            float noise = PingPong((GenNoiseSingle(seed++, x, y, z) + 1) * mPingPongStrength);
++            float noise = PingPong((GenNoiseSingle(seed, x, y, z) + 1) * mPingPongStrength);
++            seed = WrapAdd(seed, 1);
+             sum += (noise - 0.5f) * 2 * amp;
+             amp *= Lerp(1.0f, noise, mWeightedStrength);
+ 
+@@ -1005,8 +1035,8 @@ private:
+         float x0 = (float)(xi - t);
+         float y0 = (float)(yi - t);
+ 
+-        i *= PrimeX;
+-        j *= PrimeY;
++        i = WrapMul(i, PrimeX);
++        j = WrapMul(j, PrimeY);
+ 
+         float n0, n1, n2;
+ 
+@@ -1023,7 +1053,7 @@ private:
+         {
+             float x2 = x0 + (2 * (float)G2 - 1);
+             float y2 = y0 + (2 * (float)G2 - 1);
+-            n2 = (c * c) * (c * c) * GradCoord(seed, i + PrimeX, j + PrimeY, x2, y2);
++            n2 = (c * c) * (c * c) * GradCoord(seed, WrapAdd(i, PrimeX), WrapAdd(j, PrimeY), x2, y2);
+         }
+ 
+         if (y0 > x0)
+@@ -1034,7 +1064,7 @@ private:
+             if (b <= 0) n1 = 0;
+             else
+             {
+-                n1 = (b * b) * (b * b) * GradCoord(seed, i, j + PrimeY, x1, y1);
++                n1 = (b * b) * (b * b) * GradCoord(seed, i, WrapAdd(j, PrimeY), x1, y1);
+             }
+         }
+         else
+@@ -1045,7 +1075,7 @@ private:
+             if (b <= 0) n1 = 0;
+             else
+             {
+-                n1 = (b * b) * (b * b) * GradCoord(seed, i + PrimeX, j, x1, y1);
++                n1 = (b * b) * (b * b) * GradCoord(seed, WrapAdd(i, PrimeX), j, x1, y1);
+             }
+         }
+ 
+@@ -1079,9 +1109,9 @@ private:
+         float ay0 = yNSign * -y0;
+         float az0 = zNSign * -z0;
+ 
+-        i *= PrimeX;
+-        j *= PrimeY;
+-        k *= PrimeZ;
++        i = WrapMul(i, PrimeX);
++        j = WrapMul(j, PrimeY);
++        k = WrapMul(k, PrimeZ);
+ 
+         float value = 0;
+         float a = (0.6f - x0 * x0) - (y0 * y0 + z0 * z0);
+@@ -1105,19 +1135,19 @@ private:
+             {
+                 x1 += xNSign;
+                 b -= xNSign * 2 * x1;
+-                i1 -= xNSign * PrimeX;
++                i1 = WrapSub(i1, xNSign * PrimeX);
+             }
+             else if (ay0 > ax0 && ay0 >= az0)
+             {
+                 y1 += yNSign;
+                 b -= yNSign * 2 * y1;
+-                j1 -= yNSign * PrimeY;
++                j1 = WrapSub(j1, yNSign * PrimeY);
+             }
+             else
+             {
+                 z1 += zNSign;
+                 b -= zNSign * 2 * z1;
+-                k1 -= zNSign * PrimeZ;
++                k1 = WrapSub(k1, zNSign * PrimeZ);
+             }
+ 
+             if (b > 0)
+@@ -1137,9 +1167,9 @@ private:
+ 
+             a += (0.75f - ax0) - (ay0 + az0);
+ 
+-            i += (xNSign >> 1) & PrimeX;
+-            j += (yNSign >> 1) & PrimeY;
+-            k += (zNSign >> 1) & PrimeZ;
++            i = WrapAdd(i, (xNSign >> 1) & PrimeX);
++            j = WrapAdd(j, (yNSign >> 1) & PrimeY);
++            k = WrapAdd(k, (zNSign >> 1) & PrimeZ);
+ 
+             xNSign = -xNSign;
+             yNSign = -yNSign;
+@@ -1174,10 +1204,10 @@ private:
+         float xi = (float)(x - i);
+         float yi = (float)(y - j);
+ 
+-        i *= PrimeX;
+-        j *= PrimeY;
+-        int i1 = i + PrimeX;
+-        int j1 = j + PrimeY;
++        i = WrapMul(i, PrimeX);
++        j = WrapMul(j, PrimeY);
++        int i1 = WrapAdd(i, PrimeX);
++        int j1 = WrapAdd(j, PrimeY);
+ 
+         float t = (xi + yi) * (float)G2;
+         float x0 = xi - t;
+@@ -1202,7 +1232,7 @@ private:
+                 float a2 = (2.0f / 3.0f) - x2 * x2 - y2 * y2;
+                 if (a2 > 0)
+                 {
+-                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i + (PrimeX << 1), j + PrimeY, x2, y2);
++                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, WrapAdd(i, (PrimeX << 1)), WrapAdd(j, PrimeY), x2, y2);
+                 }
+             }
+             else
+@@ -1212,7 +1242,7 @@ private:
+                 float a2 = (2.0f / 3.0f) - x2 * x2 - y2 * y2;
+                 if (a2 > 0)
+                 {
+-                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i, j + PrimeY, x2, y2);
++                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i, WrapAdd(j, PrimeY), x2, y2);
+                 }
+             }
+ 
+@@ -1223,7 +1253,7 @@ private:
+                 float a3 = (2.0f / 3.0f) - x3 * x3 - y3 * y3;
+                 if (a3 > 0)
+                 {
+-                    value += (a3 * a3) * (a3 * a3) * GradCoord(seed, i + PrimeX, j + (PrimeY << 1), x3, y3);
++                    value += (a3 * a3) * (a3 * a3) * GradCoord(seed, WrapAdd(i, PrimeX), WrapAdd(j, (PrimeY << 1)), x3, y3);
+                 }
+             }
+             else
+@@ -1233,7 +1263,7 @@ private:
+                 float a3 = (2.0f / 3.0f) - x3 * x3 - y3 * y3;
+                 if (a3 > 0)
+                 {
+-                    value += (a3 * a3) * (a3 * a3) * GradCoord(seed, i + PrimeX, j, x3, y3);
++                    value += (a3 * a3) * (a3 * a3) * GradCoord(seed, WrapAdd(i, PrimeX), j, x3, y3);
+                 }
+             }
+         }
+@@ -1246,7 +1276,7 @@ private:
+                 float a2 = (2.0f / 3.0f) - x2 * x2 - y2 * y2;
+                 if (a2 > 0)
+                 {
+-                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i - PrimeX, j, x2, y2);
++                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, WrapSub(i, PrimeX), j, x2, y2);
+                 }
+             }
+             else
+@@ -1256,7 +1286,7 @@ private:
+                 float a2 = (2.0f / 3.0f) - x2 * x2 - y2 * y2;
+                 if (a2 > 0)
+                 {
+-                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i + PrimeX, j, x2, y2);
++                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, WrapAdd(i, PrimeX), j, x2, y2);
+                 }
+             }
+ 
+@@ -1267,7 +1297,7 @@ private:
+                 float a2 = (2.0f / 3.0f) - x2 * x2 - y2 * y2;
+                 if (a2 > 0)
+                 {
+-                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i, j - PrimeY, x2, y2);
++                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i, WrapSub(j, PrimeY), x2, y2);
+                 }
+             }
+             else
+@@ -1277,7 +1307,7 @@ private:
+                 float a2 = (2.0f / 3.0f) - x2 * x2 - y2 * y2;
+                 if (a2 > 0)
+                 {
+-                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i, j + PrimeY, x2, y2);
++                    value += (a2 * a2) * (a2 * a2) * GradCoord(seed, i, WrapAdd(j, PrimeY), x2, y2);
+                 }
+             }
+         }
+@@ -1304,10 +1334,10 @@ private:
+         float yi = (float)(y - j);
+         float zi = (float)(z - k);
+ 
+-        i *= PrimeX;
+-        j *= PrimeY;
+-        k *= PrimeZ;
+-        int seed2 = seed + 1293373;
++        i = WrapMul(i, PrimeX);
++        j = WrapMul(j, PrimeY);
++        k = WrapMul(k, PrimeZ);
++        int seed2 = WrapAdd(seed, 1293373);
+ 
+         int xNMask = (int)(-0.5f - xi);
+         int yNMask = (int)(-0.5f - yi);
+@@ -1318,18 +1348,18 @@ private:
+         float z0 = zi + zNMask;
+         float a0 = 0.75f - x0 * x0 - y0 * y0 - z0 * z0;
+         float value = (a0 * a0) * (a0 * a0) * GradCoord(seed,
+-                                                        i + (xNMask & PrimeX), j + (yNMask & PrimeY), k + (zNMask & PrimeZ), x0, y0, z0);
++                                                        WrapAdd(i, (xNMask & PrimeX)), WrapAdd(j, (yNMask & PrimeY)), WrapAdd(k, (zNMask & PrimeZ)), x0, y0, z0);
+ 
+         float x1 = xi - 0.5f;
+         float y1 = yi - 0.5f;
+         float z1 = zi - 0.5f;
+         float a1 = 0.75f - x1 * x1 - y1 * y1 - z1 * z1;
+         value += (a1 * a1) * (a1 * a1) * GradCoord(seed2,
+-                                                   i + PrimeX, j + PrimeY, k + PrimeZ, x1, y1, z1);
++                                                   WrapAdd(i, PrimeX), WrapAdd(j, PrimeY), WrapAdd(k, PrimeZ), x1, y1, z1);
+ 
+-        float xAFlipMask0 = ((xNMask | 1) << 1) * x1;
+-        float yAFlipMask0 = ((yNMask | 1) << 1) * y1;
+-        float zAFlipMask0 = ((zNMask | 1) << 1) * z1;
++        float xAFlipMask0 = ((xNMask | 1) * 2) * x1;
++        float yAFlipMask0 = ((yNMask | 1) * 2) * y1;
++        float zAFlipMask0 = ((zNMask | 1) * 2) * z1;
+         float xAFlipMask1 = (-2 - (xNMask << 2)) * x1 - 1.0f;
+         float yAFlipMask1 = (-2 - (yNMask << 2)) * y1 - 1.0f;
+         float zAFlipMask1 = (-2 - (zNMask << 2)) * z1 - 1.0f;
+@@ -1342,7 +1372,7 @@ private:
+             float y2 = y0;
+             float z2 = z0;
+             value += (a2 * a2) * (a2 * a2) * GradCoord(seed,
+-                                                       i + (~xNMask & PrimeX), j + (yNMask & PrimeY), k + (zNMask & PrimeZ), x2, y2, z2);
++                                                       WrapAdd(i, (~xNMask & PrimeX)), WrapAdd(j, (yNMask & PrimeY)), WrapAdd(k, (zNMask & PrimeZ)), x2, y2, z2);
+         }
+         else
+         {
+@@ -1353,7 +1383,7 @@ private:
+                 float y3 = y0 - (yNMask | 1);
+                 float z3 = z0 - (zNMask | 1);
+                 value += (a3 * a3) * (a3 * a3) * GradCoord(seed,
+-                                                           i + (xNMask & PrimeX), j + (~yNMask & PrimeY), k + (~zNMask & PrimeZ), x3, y3, z3);
++                                                           WrapAdd(i, (xNMask & PrimeX)), WrapAdd(j, (~yNMask & PrimeY)), WrapAdd(k, (~zNMask & PrimeZ)), x3, y3, z3);
+             }
+ 
+             float a4 = xAFlipMask1 + a1;
+@@ -1363,7 +1393,7 @@ private:
+                 float y4 = y1;
+                 float z4 = z1;
+                 value += (a4 * a4) * (a4 * a4) * GradCoord(seed2,
+-                                                           i + (xNMask & (PrimeX * 2)), j + PrimeY, k + PrimeZ, x4, y4, z4);
++                                                           WrapAdd(i, (xNMask & (PrimeX * 2))), WrapAdd(j, PrimeY), WrapAdd(k, PrimeZ), x4, y4, z4);
+                 skip5 = true;
+             }
+         }
+@@ -1376,7 +1406,7 @@ private:
+             float y6 = y0 - (yNMask | 1);
+             float z6 = z0;
+             value += (a6 * a6) * (a6 * a6) * GradCoord(seed,
+-                                                       i + (xNMask & PrimeX), j + (~yNMask & PrimeY), k + (zNMask & PrimeZ), x6, y6, z6);
++                                                       WrapAdd(i, (xNMask & PrimeX)), WrapAdd(j, (~yNMask & PrimeY)), WrapAdd(k, (zNMask & PrimeZ)), x6, y6, z6);
+         }
+         else
+         {
+@@ -1387,7 +1417,7 @@ private:
+                 float y7 = y0;
+                 float z7 = z0 - (zNMask | 1);
+                 value += (a7 * a7) * (a7 * a7) * GradCoord(seed,
+-                                                           i + (~xNMask & PrimeX), j + (yNMask & PrimeY), k + (~zNMask & PrimeZ), x7, y7, z7);
++                                                           WrapAdd(i, (~xNMask & PrimeX)), WrapAdd(j, (yNMask & PrimeY)), WrapAdd(k, (~zNMask & PrimeZ)), x7, y7, z7);
+             }
+ 
+             float a8 = yAFlipMask1 + a1;
+@@ -1397,7 +1427,7 @@ private:
+                 float y8 = (yNMask | 1) + y1;
+                 float z8 = z1;
+                 value += (a8 * a8) * (a8 * a8) * GradCoord(seed2,
+-                                                           i + PrimeX, j + (yNMask & (PrimeY << 1)), k + PrimeZ, x8, y8, z8);
++                                                           WrapAdd(i, PrimeX), WrapAdd(j, (yNMask & (PrimeY << 1))), WrapAdd(k, PrimeZ), x8, y8, z8);
+                 skip9 = true;
+             }
+         }
+@@ -1410,7 +1440,7 @@ private:
+             float yA = y0;
+             float zA = z0 - (zNMask | 1);
+             value += (aA * aA) * (aA * aA) * GradCoord(seed,
+-                                                       i + (xNMask & PrimeX), j + (yNMask & PrimeY), k + (~zNMask & PrimeZ), xA, yA, zA);
++                                                       WrapAdd(i, (xNMask & PrimeX)), WrapAdd(j, (yNMask & PrimeY)), WrapAdd(k, (~zNMask & PrimeZ)), xA, yA, zA);
+         }
+         else
+         {
+@@ -1421,7 +1451,7 @@ private:
+                 float yB = y0 - (yNMask | 1);
+                 float zB = z0;
+                 value += (aB * aB) * (aB * aB) * GradCoord(seed,
+-                                                           i + (~xNMask & PrimeX), j + (~yNMask & PrimeY), k + (zNMask & PrimeZ), xB, yB, zB);
++                                                           WrapAdd(i, (~xNMask & PrimeX)), WrapAdd(j, (~yNMask & PrimeY)), WrapAdd(k, (zNMask & PrimeZ)), xB, yB, zB);
+             }
+ 
+             float aC = zAFlipMask1 + a1;
+@@ -1431,7 +1461,7 @@ private:
+                 float yC = y1;
+                 float zC = (zNMask | 1) + z1;
+                 value += (aC * aC) * (aC * aC) * GradCoord(seed2,
+-                                                           i + PrimeX, j + PrimeY, k + (zNMask & (PrimeZ << 1)), xC, yC, zC);
++                                                           WrapAdd(i, PrimeX), WrapAdd(j, PrimeY), WrapAdd(k, (zNMask & (PrimeZ << 1))), xC, yC, zC);
+                 skipD = true;
+             }
+         }
+@@ -1445,7 +1475,7 @@ private:
+                 float y5 = (yNMask | 1) + y1;
+                 float z5 = (zNMask | 1) + z1;
+                 value += (a5 * a5) * (a5 * a5) * GradCoord(seed2,
+-                                                           i + PrimeX, j + (yNMask & (PrimeY << 1)), k + (zNMask & (PrimeZ << 1)), x5, y5, z5);
++                                                           WrapAdd(i, PrimeX), WrapAdd(j, (yNMask & (PrimeY << 1))), WrapAdd(k, (zNMask & (PrimeZ << 1))), x5, y5, z5);
+             }
+         }
+ 
+@@ -1458,7 +1488,7 @@ private:
+                 float y9 = y1;
+                 float z9 = (zNMask | 1) + z1;
+                 value += (a9 * a9) * (a9 * a9) * GradCoord(seed2,
+-                                                           i + (xNMask & (PrimeX * 2)), j + PrimeY, k + (zNMask & (PrimeZ << 1)), x9, y9, z9);
++                                                           WrapAdd(i, (xNMask & (PrimeX * 2))), WrapAdd(j, PrimeY), WrapAdd(k, (zNMask & (PrimeZ << 1))), x9, y9, z9);
+             }
+         }
+ 
+@@ -1471,7 +1501,7 @@ private:
+                 float yD = (yNMask | 1) + y1;
+                 float zD = z1;
+                 value += (aD * aD) * (aD * aD) * GradCoord(seed2,
+-                                                           i + (xNMask & (PrimeX << 1)), j + (yNMask & (PrimeY << 1)), k + PrimeZ, xD, yD, zD);
++                                                           WrapAdd(i, (xNMask & (PrimeX << 1))), WrapAdd(j, (yNMask & (PrimeY << 1))), WrapAdd(k, PrimeZ), xD, yD, zD);
+             }
+         }
+ 
+@@ -1493,8 +1523,8 @@ private:
+ 
+         float cellularJitter = 0.43701595f * mCellularJitterModifier;
+ 
+-        int xPrimed = (xr - 1) * PrimeX;
+-        int yPrimedBase = (yr - 1) * PrimeY;
++        int xPrimed = WrapMul(xr - 1, PrimeX);
++        int yPrimedBase = WrapMul(yr - 1, PrimeY);
+ 
+         switch (mCellularDistanceFunction)
+         {
+@@ -1521,9 +1551,9 @@ private:
+                         distance0 = newDistance;
+                         closestHash = hash;
+                     }
+-                    yPrimed += PrimeY;
++                    yPrimed = WrapAdd(yPrimed, PrimeY);
+                 }
+-                xPrimed += PrimeX;
++                xPrimed = WrapAdd(xPrimed, PrimeX);
+             }
+             break;
+         case CellularDistanceFunction_Manhattan:
+@@ -1547,9 +1577,9 @@ private:
+                         distance0 = newDistance;
+                         closestHash = hash;
+                     }
+-                    yPrimed += PrimeY;
++                    yPrimed = WrapAdd(yPrimed, PrimeY);
+                 }
+-                xPrimed += PrimeX;
++                xPrimed = WrapAdd(xPrimed, PrimeX);
+             }
+             break;
+         case CellularDistanceFunction_Hybrid:
+@@ -1573,9 +1603,9 @@ private:
+                         distance0 = newDistance;
+                         closestHash = hash;
+                     }
+-                    yPrimed += PrimeY;
++                    yPrimed = WrapAdd(yPrimed, PrimeY);
+                 }
+-                xPrimed += PrimeX;
++                xPrimed = WrapAdd(xPrimed, PrimeX);
+             }
+             break;
+         }
+@@ -1611,12 +1641,6 @@ private:
+         }
+     }
+ 
+-// GCC raises warnings when integer overflows occur, which are needed for hashing here.
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Waggressive-loop-optimizations"
+-#endif
+-
+     template <typename FNfloat>
+     float SingleCellular(int seed, FNfloat x, FNfloat y, FNfloat z) const
+     {
+@@ -1630,9 +1654,9 @@ private:
+ 
+         float cellularJitter = 0.39614353f * mCellularJitterModifier;
+ 
+-        int xPrimed = (xr - 1) * PrimeX;
+-        int yPrimedBase = (yr - 1) * PrimeY;
+-        int zPrimedBase = (zr - 1) * PrimeZ;
++        int xPrimed = WrapMul(xr - 1, PrimeX);
++        int yPrimedBase = WrapMul(yr - 1, PrimeY);
++        int zPrimedBase = WrapMul(zr - 1, PrimeZ);
+ 
+         switch (mCellularDistanceFunction)
+         {
+@@ -1663,11 +1687,11 @@ private:
+                             distance0 = newDistance;
+                             closestHash = hash;
+                         }
+-                        zPrimed += PrimeZ;
++                        zPrimed = WrapAdd(zPrimed, PrimeZ);
+                     }
+-                    yPrimed += PrimeY;
++                    yPrimed = WrapAdd(yPrimed, PrimeY);
+                 }
+-                xPrimed += PrimeX;
++                xPrimed = WrapAdd(xPrimed, PrimeX);
+             }
+             break;
+         case CellularDistanceFunction_Manhattan:
+@@ -1696,11 +1720,11 @@ private:
+                             distance0 = newDistance;
+                             closestHash = hash;
+                         }
+-                        zPrimed += PrimeZ;
++                        zPrimed = WrapAdd(zPrimed, PrimeZ);
+                     }
+-                    yPrimed += PrimeY;
++                    yPrimed = WrapAdd(yPrimed, PrimeY);
+                 }
+-                xPrimed += PrimeX;
++                xPrimed = WrapAdd(xPrimed, PrimeX);
+             }
+             break;
+         case CellularDistanceFunction_Hybrid:
+@@ -1729,11 +1753,11 @@ private:
+                             distance0 = newDistance;
+                             closestHash = hash;
+                         }
+-                        zPrimed += PrimeZ;
++                        zPrimed = WrapAdd(zPrimed, PrimeZ);
+                     }
+-                    yPrimed += PrimeY;
++                    yPrimed = WrapAdd(yPrimed, PrimeY);
+                 }
+-                xPrimed += PrimeX;
++                xPrimed = WrapAdd(xPrimed, PrimeX);
+             }
+             break;
+         default:
+@@ -1771,10 +1795,6 @@ private:
+         }
+     }
+ 
+-#if defined(__GNUC__) && !defined(__clang__)
+-#pragma GCC diagnostic pop
+-#endif
+-
+     // Perlin Noise
+ 
+     template <typename FNfloat>
+@@ -1791,10 +1811,10 @@ private:
+         float xs = InterpQuintic(xd0);
+         float ys = InterpQuintic(yd0);
+ 
+-        x0 *= PrimeX;
+-        y0 *= PrimeY;
+-        int x1 = x0 + PrimeX;
+-        int y1 = y0 + PrimeY;
++        x0 = WrapMul(x0, PrimeX);
++        y0 = WrapMul(y0, PrimeY);
++        int x1 = WrapAdd(x0, PrimeX);
++        int y1 = WrapAdd(y0, PrimeY);
+ 
+         float xf0 = Lerp(GradCoord(seed, x0, y0, xd0, yd0), GradCoord(seed, x1, y0, xd1, yd0), xs);
+         float xf1 = Lerp(GradCoord(seed, x0, y1, xd0, yd1), GradCoord(seed, x1, y1, xd1, yd1), xs);
+@@ -1820,12 +1840,12 @@ private:
+         float ys = InterpQuintic(yd0);
+         float zs = InterpQuintic(zd0);
+ 
+-        x0 *= PrimeX;
+-        y0 *= PrimeY;
+-        z0 *= PrimeZ;
+-        int x1 = x0 + PrimeX;
+-        int y1 = y0 + PrimeY;
+-        int z1 = z0 + PrimeZ;
++        x0 = WrapMul(x0, PrimeX);
++        y0 = WrapMul(y0, PrimeY);
++        z0 = WrapMul(z0, PrimeZ);
++        int x1 = WrapAdd(x0, PrimeX);
++        int y1 = WrapAdd(y0, PrimeY);
++        int z1 = WrapAdd(z0, PrimeZ);
+ 
+         float xf00 = Lerp(GradCoord(seed, x0, y0, z0, xd0, yd0, zd0), GradCoord(seed, x1, y0, z0, xd1, yd0, zd0), xs);
+         float xf10 = Lerp(GradCoord(seed, x0, y1, z0, xd0, yd1, zd0), GradCoord(seed, x1, y1, z0, xd1, yd1, zd0), xs);
+@@ -1850,14 +1870,14 @@ private:
+         float xs = (float)(x - x1);
+         float ys = (float)(y - y1);
+ 
+-        x1 *= PrimeX;
+-        y1 *= PrimeY;
+-        int x0 = x1 - PrimeX;
+-        int y0 = y1 - PrimeY;
+-        int x2 = x1 + PrimeX;
+-        int y2 = y1 + PrimeY;
+-        int x3 = x1 + (int)((long)PrimeX << 1);
+-        int y3 = y1 + (int)((long)PrimeY << 1);
++        x1 = WrapMul(x1, PrimeX);
++        y1 = WrapMul(y1, PrimeY);
++        int x0 = WrapSub(x1, PrimeX);
++        int y0 = WrapSub(y1, PrimeY);
++        int x2 = WrapAdd(x1, PrimeX);
++        int y2 = WrapAdd(y1, PrimeY);
++        int x3 = WrapAdd(x1, PrimeX << 1);
++        int y3 = WrapAdd(y1, PrimeY << 1);
+ 
+         return CubicLerp(
+             CubicLerp(ValCoord(seed, x0, y0), ValCoord(seed, x1, y0), ValCoord(seed, x2, y0), ValCoord(seed, x3, y0),
+@@ -1882,19 +1902,19 @@ private:
+         float ys = (float)(y - y1);
+         float zs = (float)(z - z1);
+ 
+-        x1 *= PrimeX;
+-        y1 *= PrimeY;
+-        z1 *= PrimeZ;
++        x1 = WrapMul(x1, PrimeX);
++        y1 = WrapMul(y1, PrimeY);
++        z1 = WrapMul(z1, PrimeZ);
+ 
+-        int x0 = x1 - PrimeX;
+-        int y0 = y1 - PrimeY;
+-        int z0 = z1 - PrimeZ;
+-        int x2 = x1 + PrimeX;
+-        int y2 = y1 + PrimeY;
+-        int z2 = z1 + PrimeZ;
+-        int x3 = x1 + (int)((long)PrimeX << 1);
+-        int y3 = y1 + (int)((long)PrimeY << 1);
+-        int z3 = z1 + (int)((long)PrimeZ << 1);
++        int x0 = WrapSub(x1, PrimeX);
++        int y0 = WrapSub(y1, PrimeY);
++        int z0 = WrapSub(z1, PrimeZ);
++        int x2 = WrapAdd(x1, PrimeX);
++        int y2 = WrapAdd(y1, PrimeY);
++        int z2 = WrapAdd(z1, PrimeZ);
++        int x3 = WrapAdd(x1, PrimeX << 1);
++        int y3 = WrapAdd(y1, PrimeY << 1);
++        int z3 = WrapAdd(z1, PrimeZ << 1);
+ 
+ 
+         return CubicLerp(
+@@ -1937,10 +1957,10 @@ private:
+         float xs = InterpHermite((float)(x - x0));
+         float ys = InterpHermite((float)(y - y0));
+ 
+-        x0 *= PrimeX;
+-        y0 *= PrimeY;
+-        int x1 = x0 + PrimeX;
+-        int y1 = y0 + PrimeY;
++        x0 = WrapMul(x0, PrimeX);
++        y0 = WrapMul(y0, PrimeY);
++        int x1 = WrapAdd(x0, PrimeX);
++        int y1 = WrapAdd(y0, PrimeY);
+ 
+         float xf0 = Lerp(ValCoord(seed, x0, y0), ValCoord(seed, x1, y0), xs);
+         float xf1 = Lerp(ValCoord(seed, x0, y1), ValCoord(seed, x1, y1), xs);
+@@ -1959,12 +1979,12 @@ private:
+         float ys = InterpHermite((float)(y - y0));
+         float zs = InterpHermite((float)(z - z0));
+ 
+-        x0 *= PrimeX;
+-        y0 *= PrimeY;
+-        z0 *= PrimeZ;
+-        int x1 = x0 + PrimeX;
+-        int y1 = y0 + PrimeY;
+-        int z1 = z0 + PrimeZ;
++        x0 = WrapMul(x0, PrimeX);
++        y0 = WrapMul(y0, PrimeY);
++        z0 = WrapMul(z0, PrimeZ);
++        int x1 = WrapAdd(x0, PrimeX);
++        int y1 = WrapAdd(y0, PrimeY);
++        int z1 = WrapAdd(z0, PrimeZ);
+ 
+         float xf00 = Lerp(ValCoord(seed, x0, y0, z0), ValCoord(seed, x1, y0, z0), xs);
+         float xf10 = Lerp(ValCoord(seed, x0, y1, z0), ValCoord(seed, x1, y1, z0), xs);
+@@ -2064,7 +2084,7 @@ private:
+ 
+             DoSingleDomainWarp(seed, amp, freq, xs, ys, x, y);
+ 
+-            seed++;
++            seed = WrapAdd(seed, 1);
+             amp *= mGain;
+             freq *= mLacunarity;
+         }
+@@ -2086,7 +2106,7 @@ private:
+ 
+             DoSingleDomainWarp(seed, amp, freq, xs, ys, zs, x, y, z);
+ 
+-            seed++;
++            seed = WrapAdd(seed, 1);
+             amp *= mGain;
+             freq *= mLacunarity;
+         }
+@@ -2110,7 +2130,7 @@ private:
+         {
+             DoSingleDomainWarp(seed, amp, freq, xs, ys, x, y);
+ 
+-            seed++;
++            seed = WrapAdd(seed, 1);
+             amp *= mGain;
+             freq *= mLacunarity;
+         }
+@@ -2132,7 +2152,7 @@ private:
+         {
+             DoSingleDomainWarp(seed, amp, freq, xs, ys, zs, x, y, z);
+ 
+-            seed++;
++            seed = WrapAdd(seed, 1);
+             amp *= mGain;
+             freq *= mLacunarity;
+         }
+@@ -2153,10 +2173,10 @@ private:
+         float xs = InterpHermite((float)(xf - x0));
+         float ys = InterpHermite((float)(yf - y0));
+ 
+-        x0 *= PrimeX;
+-        y0 *= PrimeY;
+-        int x1 = x0 + PrimeX;
+-        int y1 = y0 + PrimeY;
++        x0 = WrapMul(x0, PrimeX);
++        y0 = WrapMul(y0, PrimeY);
++        int x1 = WrapAdd(x0, PrimeX);
++        int y1 = WrapAdd(y0, PrimeY);
+ 
+         int hash0 = Hash(seed, x0, y0) & (255 << 1);
+         int hash1 = Hash(seed, x1, y0) & (255 << 1);
+@@ -2189,12 +2209,12 @@ private:
+         float ys = InterpHermite((float)(yf - y0));
+         float zs = InterpHermite((float)(zf - z0));
+ 
+-        x0 *= PrimeX;
+-        y0 *= PrimeY;
+-        z0 *= PrimeZ;
+-        int x1 = x0 + PrimeX;
+-        int y1 = y0 + PrimeY;
+-        int z1 = z0 + PrimeZ;
++        x0 = WrapMul(x0, PrimeX);
++        y0 = WrapMul(y0, PrimeY);
++        z0 = WrapMul(z0, PrimeZ);
++        int x1 = WrapAdd(x0, PrimeX);
++        int y1 = WrapAdd(y0, PrimeY);
++        int z1 = WrapAdd(z0, PrimeZ);
+ 
+         int hash0 = Hash(seed, x0, y0, z0) & (255 << 2);
+         int hash1 = Hash(seed, x1, y0, z0) & (255 << 2);
+@@ -2261,8 +2281,8 @@ private:
+         float x0 = (float)(xi - t);
+         float y0 = (float)(yi - t);
+ 
+-        i *= PrimeX;
+-        j *= PrimeY;
++        i = WrapMul(i, PrimeX);
++        j = WrapMul(j, PrimeY);
+ 
+         float vx, vy;
+         vx = vy = 0;
+@@ -2288,9 +2308,9 @@ private:
+             float cccc = (c * c) * (c * c);
+             float xo, yo;
+             if (outGradOnly)
+-                GradCoordOut(seed, i + PrimeX, j + PrimeY, xo, yo);
++                GradCoordOut(seed, WrapAdd(i, PrimeX), WrapAdd(j, PrimeY), xo, yo);
+             else
+-                GradCoordDual(seed, i + PrimeX, j + PrimeY, x2, y2, xo, yo);
++                GradCoordDual(seed, WrapAdd(i, PrimeX), WrapAdd(j, PrimeY), x2, y2, xo, yo);
+             vx += cccc * xo;
+             vy += cccc * yo;
+         }
+@@ -2305,9 +2325,9 @@ private:
+                 float bbbb = (b * b) * (b * b);
+                 float xo, yo;
+                 if (outGradOnly)
+-                    GradCoordOut(seed, i, j + PrimeY, xo, yo);
++                    GradCoordOut(seed, i, WrapAdd(j, PrimeY), xo, yo);
+                 else
+-                    GradCoordDual(seed, i, j + PrimeY, x1, y1, xo, yo);
++                    GradCoordDual(seed, i, WrapAdd(j, PrimeY), x1, y1, xo, yo);
+                 vx += bbbb * xo;
+                 vy += bbbb * yo;
+             }
+@@ -2322,9 +2342,9 @@ private:
+                 float bbbb = (b * b) * (b * b);
+                 float xo, yo;
+                 if (outGradOnly)
+-                    GradCoordOut(seed, i + PrimeX, j, xo, yo);
++                    GradCoordOut(seed, WrapAdd(i, PrimeX), j, xo, yo);
+                 else
+-                    GradCoordDual(seed, i + PrimeX, j, x1, y1, xo, yo);
++                    GradCoordDual(seed, WrapAdd(i, PrimeX), j, x1, y1, xo, yo);
+                 vx += bbbb * xo;
+                 vy += bbbb * yo;
+             }
+@@ -2363,9 +2383,9 @@ private:
+         float ay0 = yNSign * -y0;
+         float az0 = zNSign * -z0;
+ 
+-        i *= PrimeX;
+-        j *= PrimeY;
+-        k *= PrimeZ;
++        i = WrapMul(i, PrimeX);
++        j = WrapMul(j, PrimeY);
++        k = WrapMul(k, PrimeZ);
+ 
+         float vx, vy, vz;
+         vx = vy = vz = 0;
+@@ -2398,19 +2418,19 @@ private:
+             {
+                 x1 += xNSign;
+                 b -= xNSign * 2 * x1;
+-                i1 -= xNSign * PrimeX;
++                i1 = WrapSub(i1, xNSign * PrimeX);
+             }
+             else if (ay0 > ax0 && ay0 >= az0)
+             {
+                 y1 += yNSign;
+                 b -= yNSign * 2 * y1;
+-                j1 -= yNSign * PrimeY;
++                j1 = WrapSub(j1, yNSign * PrimeY);
+             }
+             else
+             {
+                 z1 += zNSign;
+                 b -= zNSign * 2 * z1;
+-                k1 -= zNSign * PrimeZ;
++                k1 = WrapSub(k1, zNSign * PrimeZ);
+             }
+ 
+             if (b > 0)
+@@ -2438,15 +2458,15 @@ private:
+ 
+             a += (0.75f - ax0) - (ay0 + az0);
+ 
+-            i += (xNSign >> 1) & PrimeX;
+-            j += (yNSign >> 1) & PrimeY;
+-            k += (zNSign >> 1) & PrimeZ;
++            i = WrapAdd(i, (xNSign >> 1) & PrimeX);
++            j = WrapAdd(j, (yNSign >> 1) & PrimeY);
++            k = WrapAdd(k, (zNSign >> 1) & PrimeZ);
+ 
+             xNSign = -xNSign;
+             yNSign = -yNSign;
+             zNSign = -zNSign;
+ 
+-            seed += 1293373;
++            seed = WrapAdd(seed, 1293373);
+         }
+ 
+         xr += vx * warpAmp;

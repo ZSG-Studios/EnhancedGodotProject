@@ -1,0 +1,43 @@
+diff --git a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+--- a/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
++++ b/thirdparty/basis_universal/encoder/basisu_gpu_texture.cpp
+@@ -2288,39 +2288,6 @@
+ 		}
+
+ 		return true;
+-	}
+-
+-	// Returns a friendly name for the common DDS formats we care about (BC1-7 and
+-	// the usual LDR/HDR uncompressed variants); returns nullptr for anything else so
+-	// the caller can fall back to printing the raw hex value. For --tinydds_info.
+-	static const char* tinydds_format_to_string(uint32_t fmt)
+-	{
+-		switch (fmt)
+-		{
+-		case TDDS_BC1_RGBA_UNORM_BLOCK:   return "BC1 (UNORM)";
+-		case TDDS_BC1_RGBA_SRGB_BLOCK:    return "BC1 (sRGB)";
+-		case TDDS_BC2_UNORM_BLOCK:        return "BC2 (UNORM)";
+-		case TDDS_BC2_SRGB_BLOCK:         return "BC2 (sRGB)";
+-		case TDDS_BC3_UNORM_BLOCK:        return "BC3 (UNORM)";
+-		case TDDS_BC3_SRGB_BLOCK:         return "BC3 (sRGB)";
+-		case TDDS_BC4_UNORM_BLOCK:        return "BC4 (UNORM)";
+-		case TDDS_BC4_SNORM_BLOCK:        return "BC4 (SNORM)";
+-		case TDDS_BC5_UNORM_BLOCK:        return "BC5 (UNORM)";
+-		case TDDS_BC5_SNORM_BLOCK:        return "BC5 (SNORM)";
+-		case TDDS_BC6H_UFLOAT_BLOCK:      return "BC6H (UF16, unsigned half)";
+-		case TDDS_BC6H_SFLOAT_BLOCK:      return "BC6H (SF16, signed half)";
+-		case TDDS_BC7_UNORM_BLOCK:        return "BC7 (UNORM)";
+-		case TDDS_BC7_SRGB_BLOCK:         return "BC7 (sRGB)";
+-		case TDDS_R8G8B8A8_UNORM:         return "RGBA32 (R8G8B8A8 UNORM)";
+-		case TDDS_R8G8B8A8_SRGB:          return "RGBA32 (R8G8B8A8 sRGB)";
+-		case TDDS_B8G8R8A8_UNORM:         return "BGRA32 (B8G8R8A8 UNORM)";
+-		case TDDS_B8G8R8A8_SRGB:          return "BGRA32 (B8G8R8A8 sRGB)";
+-		case TDDS_R16G16B16A16_UNORM:     return "RGBA64 (R16G16B16A16 UNORM)";
+-		case TDDS_R16G16B16A16_SFLOAT:    return "RGBA HALF (R16G16B16A16 float)";
+-		case TDDS_R32G32B32A32_SFLOAT:    return "RGBA FLOAT (R32G32B32A32 float)";
+-		case TDDS_R9G9B9E5_UFLOAT:        return "RGB9E5 (shared exponent)";
+-		default:                          return nullptr;
+-		}
+ 	}
+
+ 	bool print_dds_info(const char*)
